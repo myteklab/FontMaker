@@ -1,408 +1,488 @@
 /**
  * UIManager.js
- * Manages all UI interactions, buttons, and modals
+ * The panels round the grid.
  */
 
+const CHARSETS = {
+    uppercase: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+    lowercase: 'abcdefghijklmnopqrstuvwxyz',
+    numbers: '0123456789',
+    symbols: '!@#$%^&*()_+-=[]{}|;:\'",.<>?/\\`~'
+};
+
+const STYLE_SHAPES = ['squares', 'rounded', 'smooth', 'dots'];
+
 class UIManager {
-    /**
-     * Create a new UI manager
-     * @param {FontMaker} app - Main application instance
-     */
     constructor(app) {
         this.app = app;
-        this.setupEventListeners();
+        this.charset = 'uppercase';
+        this.toastTimer = null;
+        this.listen();
+        this.buildCharacters();
+        this.showSettings();
     }
 
-    /**
-     * Setup all event listeners
-     */
-    setupEventListeners() {
-        // Header buttons
-        document.getElementById('btn-export-ttf').addEventListener('click', () => this.app.exportTTF());
-        document.getElementById('btn-template').addEventListener('click', () => this.app.templateManager.showTemplateModal());
+    $(id) {
+        return document.getElementById(id);
+    }
 
-        // Settings
-        document.getElementById('input-font-name').addEventListener('input', (e) => {
-            this.app.setFontName(e.target.value);
+    click(id, run) {
+        this.$(id).addEventListener('click', run);
+    }
+
+    listen() {
+        const app = this.app;
+        this.click('btn-start', () => app.startDialog.open());
+        this.click('btn-export-ttf', () => this.openExport());
+        this.click('btn-poster', () => app.poster.open());
+
+        this.$('input-font-name').addEventListener('input', e => app.setFontName(e.target.value));
+        this.$('select-grid-size').addEventListener('change', e => app.setGridSize(parseInt(e.target.value, 10)));
+        this.$('input-baseline').addEventListener('change', e => app.setBaseline(parseInt(e.target.value, 10)));
+
+        document.querySelectorAll('.tool-btn').forEach(b => b.addEventListener('click', () => this.selectTool(b.dataset.tool)));
+        document.querySelectorAll('.shape-btn').forEach(b => b.addEventListener('click', () => app.setStyle({ shape: b.dataset.shape })));
+        ['bold', 'slant', 'hollow'].forEach(key => this.click('btn-' + key, () => app.setStyle({ [key]: !app.settings.style[key] })));
+
+        this.click('btn-undo', () => app.undo());
+        this.click('btn-redo', () => app.redo());
+        this.click('btn-clear-char', () => app.clearCharacter());
+        this.click('btn-copy-char', () => app.copyCharacter());
+        this.click('btn-paste-char', () => app.pasteCharacter());
+        this.click('btn-flip-h', () => app.flipHorizontal());
+        this.click('btn-flip-v', () => app.flipVertical());
+        ['up', 'down', 'left', 'right'].forEach(d => this.click('btn-shift-' + d, () => app.shift(d)));
+        this.click('btn-center-h', () => app.centerHorizontal());
+        this.click('btn-center-v', () => app.centerVertical());
+        this.click('btn-center-both', () => app.centerBoth());
+
+        const editor = () => app.gridEditor;
+        const toggle = (id, set) => this.$(id).addEventListener('change', e => { set(e.target.checked); editor().render(); });
+        toggle('checkbox-show-grid', on => { editor().showGrid = on; });
+        toggle('checkbox-show-baseline', on => { editor().showBaseline = on; });
+        toggle('checkbox-neighbors', on => { editor().showNeighbors = on; });
+        toggle('checkbox-mirror-mode', on => editor().setMirrorMode(on));
+        this.click('btn-zoom-in', () => editor().zoom(0.2));
+        this.click('btn-zoom-out', () => editor().zoom(-0.2));
+
+        document.querySelectorAll('.char-tab').forEach(tab => tab.addEventListener('click', () => {
+            this.charset = tab.dataset.charset;
+            this.buildCharacters();
+        }));
+
+        this.$('input-preview-text').addEventListener('input', e => {
+            app.previewPanel.setText(e.target.value);
+            app.gridEditor.render();
+        });
+        this.$('range-preview-size').addEventListener('input', e => {
+            this.$('preview-size-label').textContent = e.target.value + 'px';
+            app.previewPanel.setFontSize(parseInt(e.target.value, 10));
         });
 
-        document.getElementById('select-grid-size').addEventListener('change', (e) => {
-            this.app.setGridSize(parseInt(e.target.value));
-        });
+        this.listenSpacing();
 
-        document.getElementById('input-char-height').addEventListener('input', (e) => {
-            this.app.setCharHeight(parseInt(e.target.value));
-        });
-
-        // Tools
-        document.querySelectorAll('.tool-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                this.app.setTool(btn.dataset.tool);
-            });
-        });
-
-        // Actions
-        document.getElementById('btn-undo').addEventListener('click', () => this.app.undo());
-        document.getElementById('btn-redo').addEventListener('click', () => this.app.redo());
-        document.getElementById('btn-clear-char').addEventListener('click', () => this.app.clearCharacter());
-        document.getElementById('btn-copy-char').addEventListener('click', () => this.app.copyCharacter());
-        document.getElementById('btn-paste-char').addEventListener('click', () => this.app.pasteCharacter());
-        document.getElementById('btn-flip-h').addEventListener('click', () => this.app.flipHorizontal());
-        document.getElementById('btn-flip-v').addEventListener('click', () => this.app.flipVertical());
-        document.getElementById('btn-shift-left').addEventListener('click', () => this.app.shiftLeft());
-        document.getElementById('btn-shift-right').addEventListener('click', () => this.app.shiftRight());
-        document.getElementById('btn-shift-up').addEventListener('click', () => this.app.shiftUp());
-        document.getElementById('btn-shift-down').addEventListener('click', () => this.app.shiftDown());
-        document.getElementById('btn-center-h').addEventListener('click', () => this.app.centerHorizontal());
-        document.getElementById('btn-center-v').addEventListener('click', () => this.app.centerVertical());
-        document.getElementById('btn-center-both').addEventListener('click', () => this.app.centerBoth());
-
-        // Grid controls
-        document.getElementById('checkbox-show-grid').addEventListener('change', (e) => {
-            this.app.toggleGrid(e.target.checked);
-        });
-
-        document.getElementById('checkbox-show-baseline').addEventListener('change', (e) => {
-            this.app.toggleBaseline(e.target.checked);
-        });
-
-        document.getElementById('checkbox-mirror-mode').addEventListener('change', (e) => {
-            this.app.toggleMirrorMode(e.target.checked);
-        });
-
-        document.getElementById('btn-zoom-in').addEventListener('click', () => this.app.zoomIn());
-        document.getElementById('btn-zoom-out').addEventListener('click', () => this.app.zoomOut());
-
-        // Character tabs
-        document.querySelectorAll('.char-tab').forEach(tab => {
-            tab.addEventListener('click', () => {
-                document.querySelectorAll('.char-tab').forEach(t => t.classList.remove('active'));
-                tab.classList.add('active');
-                this.showCharacterSet(tab.dataset.charset);
-            });
-        });
-
-        // Preview
-        document.getElementById('input-preview-text').addEventListener('input', (e) => {
-            this.app.setPreviewText(e.target.value);
-        });
-
-        document.getElementById('range-preview-size').addEventListener('input', (e) => {
-            const size = parseInt(e.target.value);
-            document.getElementById('preview-size-label').textContent = size + 'px';
-            this.app.setPreviewSize(size);
-        });
-
-        // Modal close buttons
-        document.querySelectorAll('.modal-close').forEach(btn => {
-            btn.addEventListener('click', () => {
-                btn.closest('.modal').classList.remove('active');
-            });
-        });
-
-        // Click outside modal to close
         document.querySelectorAll('.modal').forEach(modal => {
-            modal.addEventListener('click', (e) => {
-                if (e.target === modal) {
-                    modal.classList.remove('active');
-                }
+            modal.addEventListener('click', e => {
+                if (e.target === modal || e.target.closest('.modal-close')) this.closeModal(modal);
             });
         });
-
-        // Baseline help icon
-        document.getElementById('baseline-help-icon').addEventListener('click', (e) => {
-            e.stopPropagation();
-            document.getElementById('modal-baseline-help').classList.add('active');
+        this.$('export-form').addEventListener('submit', e => {
+            e.preventDefault();
+            this.runExport();
         });
-
-        // Keyboard shortcuts
-        document.addEventListener('keydown', (e) => this.handleKeyboard(e));
-
-        // Initialize character grid
-        this.showCharacterSet('uppercase');
+        document.addEventListener('keydown', e => this.onKey(e));
     }
 
-    /**
-     * Handle keyboard shortcuts
-     * @param {KeyboardEvent} e - Keyboard event
-     */
-    handleKeyboard(e) {
-        // Prevent shortcuts when typing in inputs
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+    // ---- dialogs ----
+
+    openModal(id) {
+        this.$(id).classList.add('active');
+    }
+
+    closeModal(modal) {
+        modal.classList.remove('active');
+        modal.dispatchEvent(new CustomEvent('closed'));
+    }
+
+    openExport() {
+        const { app } = this;
+        if (!app.hasLetters()) {
+            this.showToast('Draw at least one letter first', 'error');
             return;
         }
-
-        // Ctrl/Cmd + Z: Undo
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
-            e.preventDefault();
-            this.app.undo();
-        }
-
-        // Ctrl/Cmd + Shift + Z or Ctrl/Cmd + Y: Redo
-        if ((e.ctrlKey || e.metaKey) && (e.shiftKey && e.key === 'z' || e.key === 'y')) {
-            e.preventDefault();
-            this.app.redo();
-        }
-
-        // Ctrl/Cmd + C: Copy character
-        if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
-            e.preventDefault();
-            this.app.copyCharacter();
-        }
-
-        // Ctrl/Cmd + V: Paste character
-        if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
-            e.preventDefault();
-            this.app.pasteCharacter();
-        }
-
-        // Tool shortcuts
-        if (e.key === 'p' || e.key === 'P') this.selectTool('pencil');
-        if (e.key === 'e' || e.key === 'E') this.selectTool('eraser');
-        if (e.key === 'f' || e.key === 'F') this.selectTool('fill');
-        if (e.key === 'l' || e.key === 'L') this.selectTool('line');
-        if (e.key === 'm' || e.key === 'M') this.selectTool('move');
-
-        // Zoom
-        if (e.key === '+' || e.key === '=') this.app.zoomIn();
-        if (e.key === '-' || e.key === '_') this.app.zoomOut();
-
-        // Arrow keys to switch characters
-        if (e.key === 'ArrowLeft') this.selectPreviousCharacter();
-        if (e.key === 'ArrowRight') this.selectNextCharacter();
+        const stats = FontGenerator.getCharacterCoverage(app.characterMap);
+        this.$('export-font-name').value = app.settings.fontName;
+        this.$('export-count').textContent = stats.designed === stats.total
+            ? 'Every key on the keyboard has a letter.'
+            : stats.designed + ' of ' + stats.total + ' letters are drawn. A program shows its own letter for the rest.';
+        this.$('export-status').textContent = '';
+        this.$('export-uses').textContent = '';
+        this.$('btn-confirm-export').disabled = false;
+        this.openModal('modal-export');
+        this.$('export-font-name').select();
     }
 
-    /**
-     * Select a tool
-     * @param {string} tool - Tool name
-     */
-    selectTool(tool) {
-        document.querySelectorAll('.tool-btn').forEach(btn => {
-            if (btn.dataset.tool === tool) {
-                btn.click();
-            }
+    async runExport() {
+        const name = this.$('export-font-name').value.trim() || 'My Font';
+        const status = this.$('export-status'), button = this.$('btn-confirm-export');
+        button.disabled = true;
+        status.className = '';
+        status.textContent = 'Making the font...';
+        try {
+            const { filename, where } = await this.app.exportFont(name);
+            status.className = 'good';
+            status.textContent = (where === 'files' ? 'Saved to your files: ' : 'Downloaded: ') + filename;
+            this.showUses();
+        } catch (error) {
+            console.error('Export error:', error);
+            status.className = 'bad';
+            status.textContent = 'The font could not be saved. Try again.';
+        }
+        button.disabled = false;
+    }
+
+    /** Other places that can use this font, if the page around the app knows any. */
+    showUses() {
+        const uses = (window.fontMakerHost && window.fontMakerHost.usedIn) || [];
+        const box = this.$('export-uses');
+        box.textContent = uses.length ? 'Save this project and your font also shows up in: ' : '';
+        uses.forEach((use, i) => {
+            const a = document.createElement('a');
+            a.href = use.url;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = use.name;
+            box.append(i ? ', ' : '', a);
         });
     }
 
-    /**
-     * Show character set
-     * @param {string} charset - Character set name
-     */
-    showCharacterSet(charset) {
-        const grid = document.getElementById('character-grid');
-        grid.innerHTML = '';
+    // ---- keys ----
 
-        let chars = [];
+    onKey(e) {
+        const open = document.querySelector('.modal.active');
+        if (e.key === 'Escape' && open) this.closeModal(open);
+        if (open || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
 
-        switch (charset) {
-            case 'uppercase':
-                chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-                break;
-            case 'lowercase':
-                chars = 'abcdefghijklmnopqrstuvwxyz'.split('');
-                break;
-            case 'numbers':
-                chars = '0123456789'.split('');
-                break;
-            case 'symbols':
-                chars = '!@#$%^&*()_+-=[]{}|;:\'",.<>?/\\`~'.split('');
-                break;
+        const key = e.key.toLowerCase();
+        if (e.ctrlKey || e.metaKey) {
+            const run = {
+                z: () => e.shiftKey ? this.app.redo() : this.app.undo(),
+                y: () => this.app.redo(),
+                c: () => this.app.copyCharacter(),
+                v: () => this.app.pasteCharacter()
+            }[key];
+            if (run) {
+                e.preventDefault();
+                run();
+            }
+            return;
         }
+        const tool = { p: 'pencil', e: 'eraser', f: 'fill', l: 'line', m: 'move', s: 'spacing' }[key];
+        if (tool) this.selectTool(tool);
+        if (key === '+' || key === '=') this.app.gridEditor.zoom(0.2);
+        if (key === '-' || key === '_') this.app.gridEditor.zoom(-0.2);
+        if (key === 'arrowleft' || key === 'arrowright') {
+            e.preventDefault();
+            this.stepCharacter(key === 'arrowleft' ? -1 : 1);
+        }
+    }
 
-        chars.forEach(char => {
-            const btn = document.createElement('button');
-            btn.className = 'char-btn';
-            btn.dataset.char = char;
+    selectTool(tool) {
+        this.app.gridEditor.setTool(tool);
+        document.querySelectorAll('.tool-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.tool === tool);
+            b.setAttribute('aria-pressed', b.dataset.tool === tool);
+        });
+        if (tool === 'spacing') this.$('panel-spacing').open = true;
+    }
 
-            // Create container for canvas and fallback text
-            const content = document.createElement('div');
-            content.className = 'char-btn-content';
+    // ---- letters ----
 
-            // Add canvas for preview
+    myWord() {
+        return Array.from(new Set((this.app.settings.word || '').replace(/[^\x21-\x7e]/g, ''))).join('');
+    }
+
+    buildCharacters() {
+        const word = this.myWord();
+        if (this.charset === 'word' && !word) this.charset = 'uppercase';
+        document.querySelectorAll('.char-tab').forEach(tab => {
+            tab.classList.toggle('active', tab.dataset.charset === this.charset);
+            if (tab.dataset.charset === 'word') tab.hidden = !word;
+        });
+        const grid = this.$('character-grid');
+        grid.textContent = '';
+        (this.charset === 'word' ? word : CHARSETS[this.charset]).split('').forEach(char => {
+            const button = document.createElement('button');
+            button.className = 'char-btn';
+            button.dataset.char = char;
+            button.title = 'Draw ' + char;
             const canvas = document.createElement('canvas');
             canvas.className = 'char-preview-canvas';
-            canvas.width = 24; // Small preview size
-            canvas.height = 24;
-            content.appendChild(canvas);
-
-            // Add fallback text (shown when not designed)
+            canvas.width = canvas.height = 56;
             const text = document.createElement('span');
             text.className = 'char-btn-text';
             text.textContent = char;
-            content.appendChild(text);
-
-            btn.appendChild(content);
-
-            btn.addEventListener('click', () => {
-                this.selectCharacter(char);
-            });
-
-            grid.appendChild(btn);
+            button.append(canvas, text);
+            button.addEventListener('click', () => this.app.selectCharacter(char));
+            grid.append(button);
         });
-
-        this.currentCharset = charset;
-        this.updateCharacterButtons();
+        this.showCurrent();
+        this.drawCharacters();
     }
 
-    /**
-     * Select a character to edit
-     * @param {string} char - Character to select
-     */
-    selectCharacter(char) {
-        this.app.setCurrentCharacter(char);
-        document.getElementById('current-char-display').textContent = char;
+    stepCharacter(by) {
+        const chars = this.charset === 'word' ? this.myWord() : CHARSETS[this.charset];
+        const next = chars[chars.indexOf(this.app.currentChar) + by];
+        if (next) this.app.selectCharacter(next);
+    }
 
-        // Update active button
-        document.querySelectorAll('.char-btn').forEach(btn => {
-            btn.classList.remove('active');
-            if (btn.dataset.char === char) {
-                btn.classList.add('active');
+    /** Select a letter whatever tab it is on. */
+    showCurrent() {
+        const char = this.app.currentChar;
+        this.$('current-char-display').textContent = char;
+        const showing = this.charset === 'word' ? this.myWord() : CHARSETS[this.charset];
+        if (!showing.includes(char)) {
+            const home = Object.keys(CHARSETS).find(k => CHARSETS[k].includes(char));
+            if (home) {
+                this.charset = home;
+                this.buildCharacters();
+                return;
             }
+        }
+        document.querySelectorAll('.char-btn').forEach(b => b.classList.toggle('active', b.dataset.char === char));
+        this.showSpacing();
+        this.showHelper();
+    }
+
+    drawCharacters() {
+        const { characterMap, settings } = this.app;
+        document.querySelectorAll('.char-btn').forEach(button => {
+            const character = characterMap.get(button.dataset.char.charCodeAt(0));
+            const drawn = !!character && character.isDesigned();
+            button.classList.toggle('designed', drawn);
+            if (drawn) UIManager.drawSample(button.firstChild, button.dataset.char, characterMap, settings, '#93c5fd');
         });
     }
 
-    /**
-     * Select previous character
-     */
-    selectPreviousCharacter() {
-        const buttons = Array.from(document.querySelectorAll('.char-btn'));
-        const current = buttons.findIndex(btn => btn.classList.contains('active'));
-        if (current > 0) {
-            buttons[current - 1].click();
-        }
-    }
-
-    /**
-     * Select next character
-     */
-    selectNextCharacter() {
-        const buttons = Array.from(document.querySelectorAll('.char-btn'));
-        const current = buttons.findIndex(btn => btn.classList.contains('active'));
-        if (current < buttons.length - 1) {
-            buttons[current + 1].click();
-        }
-    }
-
-    /**
-     * Update character buttons to show which are designed
-     */
-    updateCharacterButtons() {
-        // Safety check: ensure characterMap exists
-        if (!this.app || !this.app.characterMap) {
-            return;
-        }
-
-        document.querySelectorAll('.char-btn').forEach(btn => {
-            const char = btn.dataset.char;
-            const charCode = char.charCodeAt(0);
-            const character = this.app.characterMap.get(charCode);
-
-            const canvas = btn.querySelector('.char-preview-canvas');
-            const text = btn.querySelector('.char-btn-text');
-
-            if (character && character.isDesigned()) {
-                btn.classList.add('designed');
-
-                // Draw character preview on canvas
-                if (canvas) {
-                    this.drawCharacterPreview(canvas, character);
-                    canvas.style.display = 'block';
-                    text.style.display = 'none';
-                }
-            } else {
-                btn.classList.remove('designed');
-
-                // Show text instead of canvas
-                if (canvas && text) {
-                    canvas.style.display = 'none';
-                    text.style.display = 'block';
-                }
-            }
-        });
-
-        this.updateProgressStats();
-    }
-
-    /**
-     * Draw character preview on a small canvas
-     * @param {HTMLCanvasElement} canvas - Canvas to draw on
-     * @param {Character} character - Character to preview
-     */
-    drawCharacterPreview(canvas, character) {
+    /** Text centered on a small canvas, as large as fits. */
+    static drawSample(canvas, text, characterMap, settings, color) {
         const ctx = canvas.getContext('2d');
-        const gridSize = character.gridSize;
-        const canvasSize = 24;
-        const pixelSize = canvasSize / gridSize;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const units = FontGenerator.layout(text, characterMap, settings).width || 1;
+        const size = Math.min(canvas.height * 0.98, canvas.width * 0.96 * settings.gridSize / units);
+        ctx.fillStyle = color;
+        FontGenerator.drawText(ctx, text, characterMap, settings, (canvas.width - units * size / settings.gridSize) / 2,
+            (canvas.height - size) / 2 + size * settings.baseline / settings.gridSize, size);
+    }
 
-        // Clear canvas
-        ctx.fillStyle = '#0f0f1e'; // Match background
-        ctx.fillRect(0, 0, canvasSize, canvasSize);
+    showHelper() {
+        const { app } = this, box = this.$('helper-bar');
+        const character = app.character;
+        const ideas = character && !character.isDesigned() ? LetterHelper.ideas(app.currentChar, app.characterMap) : [];
+        box.textContent = '';
+        box.hidden = !ideas.length;
+        if (!ideas.length) return;
+        box.append('Start ' + app.currentChar + ' from: ');
+        ideas.forEach(idea => {
+            const button = document.createElement('button');
+            button.className = 'helper-btn';
+            button.textContent = idea.from + (idea.words ? ', ' + idea.words : '');
+            button.addEventListener('click', () => {
+                app.editLetter(c => { c.grid = LetterHelper.draft(idea, app.characterMap, app.settings); });
+            });
+            box.append(button);
+        });
+    }
 
-        // Draw pixels
-        ctx.fillStyle = '#3b82f6';
-        for (let y = 0; y < gridSize; y++) {
-            for (let x = 0; x < gridSize; x++) {
-                if (character.getPixel(x, y)) {
-                    ctx.fillRect(
-                        Math.floor(x * pixelSize),
-                        Math.floor(y * pixelSize),
-                        Math.ceil(pixelSize),
-                        Math.ceil(pixelSize)
-                    );
-                }
+    // ---- style, spacing, settings ----
+
+    showSettings() {
+        const { settings } = this.app;
+        this.$('input-font-name').value = settings.fontName;
+        const select = this.$('select-grid-size');
+        if (!Array.from(select.options).some(o => o.value === String(settings.gridSize))) {
+            select.add(new Option(settings.gridSize + ' by ' + settings.gridSize, settings.gridSize));
+        }
+        select.value = settings.gridSize;
+        this.$('input-baseline').value = settings.baseline;
+        this.$('input-baseline').max = settings.gridSize;
+        ['bold', 'slant', 'hollow'].forEach(key => {
+            this.$('btn-' + key).classList.toggle('active', settings.style[key]);
+            this.$('btn-' + key).setAttribute('aria-pressed', settings.style[key]);
+        });
+        document.querySelectorAll('.shape-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.shape === settings.style.shape);
+            b.setAttribute('aria-pressed', b.dataset.shape === settings.style.shape);
+        });
+        const range = this.$('range-letter-gap');
+        range.max = Math.max(4, Math.round(settings.gridSize / 2));
+        range.value = settings.letterGap === null ? FontGenerator.autoGap(settings.gridSize) : settings.letterGap;
+        this.$('letter-gap-label').textContent = range.value;
+        this.$('checkbox-mono').checked = settings.mono;
+        this.buildCharacters();
+        this.showPairs();
+    }
+
+    listenSpacing() {
+        const { app } = this;
+        const range = this.$('range-letter-gap');
+        // One undo step for the whole drag, taken when it starts.
+        let dragging = false;
+        range.addEventListener('input', () => {
+            if (!dragging) app.history.beginFont();
+            dragging = true;
+            app.settings.letterGap = parseInt(range.value, 10);
+            this.$('letter-gap-label').textContent = range.value;
+            app.changed();
+        });
+        range.addEventListener('change', () => { dragging = false; });
+        this.$('checkbox-mono').addEventListener('change', e => app.editFont(() => { app.settings.mono = e.target.checked; }));
+        [['left', 'leftBearing'], ['right', 'rightBearing']].forEach(([side, key]) => {
+            [['less', -1], ['more', 1]].forEach(([word, by]) => this.click('btn-' + side + '-' + word, () => app.editLetter(c => {
+                const ink = FontGenerator.inkBounds(c);
+                if (ink) c[key] = Math.max(ink.minX - ink.maxX - 1, Math.min(app.settings.gridSize, c[key] + by));
+            })));
+        });
+
+        const input = this.$('input-pair');
+        input.addEventListener('input', () => this.showPairs());
+        [['btn-pair-closer', -1], ['btn-pair-apart', 1]].forEach(([id, by]) => this.click(id, () => {
+            const pair = input.value;
+            if (!/^[\x21-\x7e]{2}$/.test(pair)) {
+                this.showToast('Type two letters, like AV', 'error');
+                return;
             }
-        }
+            const limit = app.settings.gridSize;
+            const value = Math.max(-limit, Math.min(limit, (app.settings.pairs[pair] || 0) + by));
+            app.editFont(() => {
+                if (value) app.settings.pairs[pair] = value;
+                else delete app.settings.pairs[pair];
+            });
+        }));
     }
 
-    /**
-     * Update progress statistics
-     */
-    updateProgressStats() {
-        // Safety check: ensure characterMap exists
-        if (!this.app || !this.app.characterMap) {
-            return;
-        }
-
-        const stats = FontGenerator.getCharacterCoverage(this.app.characterMap);
-
-        document.getElementById('stat-chars-designed').textContent = stats.designed;
-        document.getElementById('stat-chars-total').textContent = stats.total;
-        document.getElementById('progress-fill').style.width = stats.percentage + '%';
+    showSpacing() {
+        const c = this.app.character;
+        if (!c) return;
+        const words = n => n === 0 ? 'normal' : (n > 0 ? '+' : '') + n;
+        this.$('spacing-letter').textContent = this.app.currentChar;
+        this.$('left-value').textContent = words(c.leftBearing);
+        this.$('right-value').textContent = words(c.rightBearing);
+        this.$('spacing-one').classList.toggle('off', this.app.settings.mono);
+        this.$('spacing-pairs').classList.toggle('off', this.app.settings.mono);
     }
 
-    /**
-     * Show toast notification
-     * @param {string} message - Message to show
-     * @param {string} type - Type (success, error, info)
-     */
+    showPairs() {
+        const { app } = this, { pairs } = app.settings, list = this.$('pair-list');
+        this.$('pair-value').textContent = pairs[this.$('input-pair').value] || 0;
+        list.textContent = '';
+        Object.keys(pairs).forEach(pair => {
+            const b = document.createElement('button');
+            b.className = 'pair-chip';
+            b.textContent = pair + ' ' + (pairs[pair] > 0 ? '+' : '') + pairs[pair];
+            b.title = 'Change ' + pair;
+            b.addEventListener('click', () => {
+                this.$('input-pair').value = pair;
+                this.showPairs();
+            });
+            list.append(b);
+        });
+    }
+
+    refresh() {
+        const { characterMap, settings } = this.app;
+        this.drawCharacters();
+        this.showSpacing();
+        this.showHelper();
+
+        // Each shape button shows the student's own letters in that shape.
+        const word = this.myWord().split('');
+        const sample = word.concat('A', 'a', this.app.currentChar)
+            .filter((c, i, all) => all.indexOf(c) === i && characterMap.get(c.charCodeAt(0)) && characterMap.get(c.charCodeAt(0)).isDesigned())
+            .slice(0, 2).join('');
+        document.querySelectorAll('.shape-btn').forEach(b => {
+            const canvas = b.querySelector('canvas');
+            const look = Object.assign({}, settings, { style: Object.assign({}, settings.style, { shape: b.dataset.shape }) });
+            let map = characterMap, text = sample;
+            if (!text) {
+                map = this.stand || (this.stand = StarterFonts.build('arcade').characterMap);
+                look.gridSize = 9;
+                look.baseline = 7;
+                text = 'Aa';
+            }
+            UIManager.drawSample(canvas, text, map, look, '#e8eaf0');
+        });
+
+        const only = this.myWord();
+        const stats = FontGenerator.getCharacterCoverage(characterMap, only);
+        this.$('stat-chars-designed').textContent = stats.designed;
+        this.$('stat-chars-total').textContent = stats.total;
+        this.$('progress-fill').style.width = stats.percentage + '%';
+    }
+
     showToast(message, type = 'info') {
-        const toast = document.getElementById('toast');
+        const toast = this.$('toast');
         toast.textContent = message;
         toast.className = 'toast show ' + type;
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
+    }
+}
 
-        setTimeout(() => {
-            toast.classList.remove('show');
-        }, 3000);
+/** Where a font begins: a starter, a blank grid, or handwriting. */
+class StartDialog {
+    constructor(app) {
+        this.app = app;
+        this.modal = document.getElementById('modal-start');
+        this.list = document.getElementById('starter-list');
+        document.getElementById('btn-start-blank').addEventListener('click', () => this.begin(null));
+        document.getElementById('btn-start-handwriting').addEventListener('click', () => {
+            this.close();
+            app.handwriting.open();
+        });
     }
 
-    /**
-     * Update project name in header
-     * @param {string} name - Project name
-     */
-    updateProjectName(name) {
-        document.getElementById('input-font-name').value = name;
+    open() {
+        if (!this.list.childElementCount) this.build();
+        document.getElementById('input-just-word').value = this.app.settings.word || '';
+        document.getElementById('start-replaces').hidden = !this.app.hasLetters();
+        this.modal.classList.add('active');
     }
 
-    /**
-     * Escape HTML to prevent XSS
-     * @param {string} str - String to escape
-     * @returns {string} Escaped string
-     */
-    escapeHtml(str) {
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
+    close() {
+        this.modal.classList.remove('active');
+    }
+
+    build() {
+        StarterFonts.list().forEach(starter => {
+            const { characterMap, settings } = StarterFonts.build(starter.id);
+            const card = document.createElement('button');
+            card.className = 'starter-card';
+            card.dataset.starter = starter.id;
+            const canvas = document.createElement('canvas');
+            canvas.width = 320;
+            canvas.height = 96;
+            UIManager.drawSample(canvas, 'Rag 12', characterMap, settings, '#e8eaf0');
+            const name = document.createElement('strong');
+            name.textContent = starter.name;
+            const note = document.createElement('small');
+            note.textContent = starter.note;
+            card.append(canvas, name, note);
+            card.addEventListener('click', () => this.begin(starter.id));
+            this.list.append(card);
+        });
+    }
+
+    begin(id) {
+        const { app } = this;
+        const word = document.getElementById('input-just-word').value.trim();
+        const had = app.hasLetters();
+        app.history.beginFont();
+        const font = id ? StarterFonts.build(id) : { characterMap: new Map(), settings: FontGenerator.defaults(app.settings.gridSize) };
+        font.settings.word = word;
+        app.useFont(font);
+        app.changed();
+        this.close();
+        if (had) app.uiManager.showToast('New font started. Undo brings the old one back.', 'success');
     }
 }

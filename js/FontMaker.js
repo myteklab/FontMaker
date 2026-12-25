@@ -1,481 +1,322 @@
 /**
  * FontMaker.js
- * Main application class that coordinates all components
+ * Holds the font being made and passes changes between the panels.
+ *
+ * Every edit ends in changed(), which goes through gridEditor.onChange: that is the one place
+ * a wrapper listens to know there is something to save.
  */
 
 class FontMaker {
     constructor() {
-        // Initialize data structures FIRST (before creating UI components)
         this.characterMap = new Map();
         this.currentChar = 'A';
-        this.currentCharCode = 65;
         this.clipboard = null;
+        this.settings = Object.assign(FontGenerator.defaults(16), { word: '' });
+        this.fillBlanks();
 
-        // Settings
-        this.settings = {
-            fontName: 'MyPixelFont',
-            gridSize: 16,
-            charHeight: 16,
-            unitsPerEm: 1000
-        };
-
-        // Initialize all printable ASCII characters
-        this.initializeCharacters();
-
-        // Initialize components (after characterMap exists)
         this.fontProject = new FontProject();
-
-        this.gridEditor = new GridEditor(document.getElementById('grid-canvas'));
-        this.previewPanel = new PreviewPanel(document.getElementById('preview-canvas'));
-        this.templateManager = new TemplateManager(this);
-
-        // Set initial character map in preview panel
-        this.previewPanel.setCharacterMap(this.characterMap);
-
-        // Create UIManager LAST (it will call showCharacterSet during setupEventListeners)
+        this.history = new FontHistory(this);
+        this.gridEditor = new GridEditor(document.getElementById('grid-canvas'), this);
+        this.gridEditor.onChange = () => this.refresh();
+        this.previewPanel = new PreviewPanel(document.getElementById('preview-canvas'), this);
         this.uiManager = new UIManager(this);
+        this.startDialog = new StartDialog(this);
+        this.poster = new Poster(this);
+        this.handwriting = new Handwriting(this);
 
-        // Setup grid editor callback to mark dirty on changes
-        this.gridEditor.onChange = () => {
-            this.onCharacterModified();
-        };
+        this.selectCharacter('A');
+        this.refresh();
 
-        // Select first character and highlight button in UI
-        this.uiManager.selectCharacter('A');
-
-        // Expose serialize/load on window for platform adapter
-        var self = this;
-        window.serializeProjectData = function () {
-            return JSON.stringify(self.fontProject.serializeProject(self.characterMap, self.settings));
-        };
-
-        window.loadProjectData = function (dataStr) {
+        window.serializeProjectData = () => JSON.stringify(this.fontProject.serializeProject(this.characterMap, this.settings));
+        window.loadProjectData = data => {
             try {
-                var projectData = typeof dataStr === 'string' ? JSON.parse(dataStr) : dataStr;
-                var result = self.fontProject.deserializeProject(projectData);
-
-                // Only load designed characters
-                result.characterMap.forEach(function (character, charCode) {
-                    if (character.isDesigned()) {
-                        self.characterMap.set(charCode, character);
-                    }
-                });
-
-                // The blank letters are remade at the saved font's size. They start at the
-                // default 16, so a 5 by 5 font opened its undrawn letters on a 16 by 16 grid
-                // and they showed in the preview at a third of the size of the drawn ones.
-                var size = result.settings.gridSize;
-                self.characterMap.forEach(function (character, charCode) {
-                    if (!character.isDesigned() && character.gridSize !== size) {
-                        self.characterMap.set(charCode, new Character(character.char, size));
-                    }
-                });
-
-                self.settings = result.settings;
-
-                // Update UI
-                self.uiManager.updateProjectName(result.settings.fontName);
-                document.getElementById('input-font-name').value = result.settings.fontName;
-                document.getElementById('select-grid-size').value = result.settings.gridSize;
-                document.getElementById('input-char-height').value = result.settings.charHeight;
-
-                // Refresh displays
-                self.previewPanel.setCharacterMap(self.characterMap);
-                self.previewPanel.setGridSize(result.settings.gridSize);
-                self.gridEditor.updateGridSize(result.settings.gridSize);
-                self.uiManager.selectCharacter('A');
+                this.useFont(this.fontProject.deserializeProject(typeof data === 'string' ? JSON.parse(data) : data));
+                this.history.clear();
+                this.startDialog.close();
             } catch (error) {
                 console.error('Error loading project data:', error);
+                this.uiManager.showToast('This font could not be opened', 'error');
             }
         };
     }
 
-    /**
-     * Initialize character map with empty characters
-     */
-    initializeCharacters() {
-        // ASCII printable characters (33-126) + space (32)
-        for (let code = 32; code <= 126; code++) {
-            const char = String.fromCharCode(code);
-            this.characterMap.set(code, new Character(char, this.settings.gridSize));
+    /** An empty letter for every key, on the current grid. */
+    fillBlanks() {
+        const size = this.settings.gridSize;
+        for (let code = 33; code <= 126; code++) {
+            const have = this.characterMap.get(code);
+            if (!have || (!have.isDesigned() && have.gridSize !== size)) {
+                this.characterMap.set(code, new Character(String.fromCharCode(code), size));
+            }
         }
     }
 
-    /**
-     * Set current character to edit
-     */
-    setCurrentCharacter(char) {
+    /** Replace the whole font: a saved project, a starter, or a scanned sheet. */
+    useFont(font) {
+        this.characterMap = font.characterMap;
+        this.settings = Object.assign({ word: '' }, font.settings);
+        // Two early projects hold letters on more than one grid. The letter follows the font.
+        this.characterMap.forEach((character, code) => {
+            if (character.gridSize !== this.settings.gridSize) {
+                this.characterMap.set(code, character.resized(this.settings.gridSize,
+                    Math.floor(character.gridSize * 0.75), this.settings.baseline, false));
+            }
+        });
+        this.fillBlanks();
+        if (this.settings.word) this.previewPanel.setText(this.settings.word);
+        // The letter first: rebuilding the buttons goes to whichever tab holds it.
+        this.uiManager.charset = this.settings.word ? 'word' : 'uppercase';
+        this.selectCharacter(this.uiManager.myWord()[0] || 'A');
+        this.uiManager.showSettings();
+        this.refresh();
+    }
+
+    get character() {
+        return this.characterMap.get(this.currentChar.charCodeAt(0));
+    }
+
+    selectCharacter(char) {
+        const code = char.charCodeAt(0);
+        if (!this.characterMap.has(code)) this.characterMap.set(code, new Character(char, this.settings.gridSize));
         this.currentChar = char;
-        this.currentCharCode = char.charCodeAt(0);
-
-        let character = this.characterMap.get(this.currentCharCode);
-
-        if (!character) {
-            character = new Character(char, this.settings.gridSize);
-            this.characterMap.set(this.currentCharCode, character);
-        }
-
-        this.gridEditor.setCharacter(character);
-        this.uiManager.updateCharacterButtons();
+        this.gridEditor.setCharacter(this.characterMap.get(code));
+        this.uiManager.showCurrent();
     }
 
-    /**
-     * Called when current character is modified
-     */
-    onCharacterModified() {
-        this.previewPanel.setCharacterMap(this.characterMap);
-        this.uiManager.updateCharacterButtons();
+    changed() {
+        this.gridEditor.onChange();
     }
 
-    setTool(tool) {
-        this.gridEditor.setTool(tool);
+    refresh() {
+        this.gridEditor.render();
+        this.previewPanel.render();
+        this.uiManager.refresh();
+    }
+
+    // ---- one letter ----
+
+    /** Run an edit on the current letter with an undo step, unless it changed nothing. */
+    editLetter(edit) {
+        this.history.begin();
+        edit(this.character);
+        if (this.history.commit()) this.changed();
     }
 
     clearCharacter() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.clear();
-        this.gridEditor.render();
-        this.onCharacterModified();
-        this.uiManager.showToast('Character cleared', 'success');
+        this.editLetter(c => {
+            c.clear();
+            c.leftBearing = c.rightBearing = 0;
+        });
     }
 
     copyCharacter() {
-        this.clipboard = this.gridEditor.character.clone();
-        this.uiManager.showToast('Character copied to clipboard', 'success');
+        this.clipboard = { character: this.character.clone(), baseline: this.settings.baseline };
+        this.uiManager.showToast('Copied ' + this.currentChar, 'success');
     }
 
     pasteCharacter() {
         if (!this.clipboard) {
-            this.uiManager.showToast('Clipboard is empty', 'error');
+            this.uiManager.showToast('Copy a letter first', 'error');
             return;
         }
-
-        this.gridEditor.saveState();
-        const current = this.gridEditor.character;
-        current.grid = this.clipboard.grid.map(row => [...row]);
-        this.gridEditor.render();
-        this.onCharacterModified();
-        this.uiManager.showToast('Character pasted', 'success');
+        const size = this.settings.gridSize;
+        const from = this.clipboard.character;
+        const source = from.gridSize === size ? from
+            : from.resized(size, this.clipboard.baseline, this.settings.baseline, false);
+        this.editLetter(c => {
+            c.grid = source.grid.map(row => row.slice());
+            c.leftBearing = source.leftBearing;
+            c.rightBearing = source.rightBearing;
+        });
     }
 
-    undo() { this.gridEditor.undo(); }
-    redo() { this.gridEditor.redo(); }
+    flipHorizontal() { this.editLetter(c => c.flipHorizontal()); }
+    flipVertical() { this.editLetter(c => c.flipVertical()); }
+    shift(direction) { this.editLetter(c => c.shift(direction)); }
+    centerHorizontal() { this.editLetter(c => c.centerHorizontal()); }
+    centerVertical() { this.editLetter(c => c.centerVertical()); }
+    centerBoth() { this.editLetter(c => c.centerBoth()); }
+    undo() { this.history.step(this.history.past, this.history.future); }
+    redo() { this.history.step(this.history.future, this.history.past); }
 
-    flipHorizontal() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.flipHorizontal();
-        this.gridEditor.render();
-        this.onCharacterModified();
+    // ---- the whole font ----
+
+    /** Run an edit on the settings or on many letters, as one undo step. */
+    editFont(edit) {
+        this.history.beginFont();
+        edit();
+        this.uiManager.showSettings();
+        this.changed();
     }
-
-    flipVertical() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.flipVertical();
-        this.gridEditor.render();
-        this.onCharacterModified();
-    }
-
-    shiftLeft() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.shift('left');
-        this.gridEditor.render();
-        this.onCharacterModified();
-    }
-
-    shiftRight() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.shift('right');
-        this.gridEditor.render();
-        this.onCharacterModified();
-    }
-
-    shiftUp() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.shift('up');
-        this.gridEditor.render();
-        this.onCharacterModified();
-    }
-
-    shiftDown() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.shift('down');
-        this.gridEditor.render();
-        this.onCharacterModified();
-    }
-
-    centerHorizontal() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.centerHorizontal();
-        this.gridEditor.render();
-        this.onCharacterModified();
-        this.uiManager.showToast('Character centered horizontally', 'success');
-    }
-
-    centerVertical() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.centerVertical();
-        this.gridEditor.render();
-        this.onCharacterModified();
-        this.uiManager.showToast('Character centered vertically', 'success');
-    }
-
-    centerBoth() {
-        this.gridEditor.saveState();
-        this.gridEditor.character.centerBoth();
-        this.gridEditor.render();
-        this.onCharacterModified();
-        this.uiManager.showToast('Character centered', 'success');
-    }
-
-    toggleGrid(show) {
-        this.gridEditor.showGrid = show;
-        this.gridEditor.render();
-    }
-
-    toggleBaseline(show) {
-        this.gridEditor.showBaseline = show;
-        this.gridEditor.render();
-    }
-
-    toggleMirrorMode(enabled) {
-        this.gridEditor.setMirrorMode(enabled);
-    }
-
-    zoomIn() { this.gridEditor.zoomIn(); }
-    zoomOut() { this.gridEditor.zoomOut(); }
 
     setFontName(name) {
         this.settings.fontName = name;
-        this.uiManager.updateProjectName(name);
+        this.changed();
+    }
+
+    setStyle(change) {
+        this.editFont(() => { this.settings.style = Object.assign({}, this.settings.style, change); });
+    }
+
+    setBaseline(row) {
+        const baseline = Math.max(1, Math.min(this.settings.gridSize, row || 0));
+        if (baseline !== this.settings.baseline) this.editFont(() => { this.settings.baseline = baseline; });
+        else this.uiManager.showSettings();
     }
 
     setGridSize(size) {
-        if (size === this.settings.gridSize) return;
+        const old = this.settings.gridSize;
+        if (size === old) return;
+        const oldBaseline = this.settings.baseline;
+        const drawn = Array.from(this.characterMap.values()).filter(c => c.isDesigned());
 
-        let designedCount = 0;
-        this.characterMap.forEach(char => {
-            if (char.isDesigned()) designedCount++;
+        // Letters smaller than the new grid move over whole. Only when one will not fit are
+        // they all redrawn smaller, so the font keeps one stroke width.
+        const baseline = size > old && size % old === 0 ? oldBaseline * (size / old)
+            : Math.max(1, Math.round(oldBaseline * size / old));
+        const shiftX = Math.floor((size - old) / 2), shiftY = baseline - oldBaseline;
+        const fits = drawn.every(c => {
+            const ink = FontGenerator.inkBounds(c);
+            return ink.minX + shiftX >= 0 && ink.maxX + shiftX < size && ink.minY + shiftY >= 0 && ink.maxY + shiftY < size;
         });
 
-        if (designedCount > 0) {
-            const oldSize = this.settings.gridSize;
-            const willLoseData = size < oldSize;
-
-            let message = `You have ${designedCount} designed character${designedCount > 1 ? 's' : ''}.\n\n`;
-
-            if (willLoseData) {
-                message += `WARNING: Changing from ${oldSize}x${oldSize} to ${size}x${size} will CROP your characters and LOSE data outside the ${size}x${size} area!\n\n`;
-            } else {
-                message += `Changing from ${oldSize}x${oldSize} to ${size}x${size} will preserve your characters, but they'll appear smaller on the larger grid.\n\n`;
-            }
-
-            message += `Do you want to continue?`;
-
-            if (!confirm(message)) {
-                document.getElementById('select-grid-size').value = oldSize;
-                return;
-            }
-        }
-
-        const oldSize = this.settings.gridSize;
-        this.settings.gridSize = size;
-        this.settings.charHeight = size;
-        document.getElementById('input-char-height').value = size;
-
-        this.gridEditor.updateGridSize(size);
-        this.previewPanel.setGridSize(size);
-
-        this.characterMap.forEach((char, code) => {
-            if (char.gridSize !== size && char.isDesigned()) {
-                const newChar = new Character(char.char, size);
-                const copySize = Math.min(oldSize, size);
-                for (let y = 0; y < copySize; y++) {
-                    for (let x = 0; x < copySize; x++) {
-                        if (char.getPixel(x, y)) {
-                            newChar.setPixel(x, y, true);
-                        }
-                    }
-                }
-                this.characterMap.set(code, newChar);
-            } else if (char.gridSize !== size) {
-                const newChar = new Character(char.char, size);
-                this.characterMap.set(code, newChar);
-            }
+        this.editFont(() => {
+            this.characterMap = new Map(Array.from(this.characterMap, ([code, c]) => [code, c.resized(size, oldBaseline, baseline, fits)]));
+            this.settings.gridSize = size;
+            this.settings.baseline = baseline;
+            const spacingScale = size > old && size % old === 0 ? size / old : fits ? 1 : size / old;
+            this.characterMap.forEach(c => {
+                c.leftBearing = Math.round(c.leftBearing * spacingScale);
+                c.rightBearing = Math.round(c.rightBearing * spacingScale);
+            });
+            if (this.settings.letterGap !== null) this.settings.letterGap = Math.round(this.settings.letterGap * spacingScale);
+            Object.keys(this.settings.pairs).forEach(p => { this.settings.pairs[p] = Math.round(this.settings.pairs[p] * spacingScale); });
+            this.gridEditor.setCharacter(this.character);
         });
-
-        const currentChar = this.characterMap.get(this.currentCharCode);
-        if (currentChar) {
-            this.gridEditor.setCharacter(currentChar);
+        if (drawn.length) {
+            const lost = size < old && !fits;
+            this.uiManager.showToast(lost
+                ? 'Letters redrawn on ' + size + ' by ' + size + ', with less detail. Undo brings them back.'
+                : 'Letters moved to ' + size + ' by ' + size, lost ? 'warning' : 'success');
         }
+    }
 
-        this.uiManager.updateCharacterButtons();
+    // ---- files ----
 
-        if (size < oldSize) {
-            this.uiManager.showToast(`Grid size changed to ${size}x${size} - some data may be lost`, 'warning');
+    /** Save to the student's files when the page around the app offers that, else download. */
+    async saveFile(bytes, filename, type) {
+        const blob = new Blob([bytes], { type });
+        const host = window.fontMakerHost;
+        if (host && host.saveFile) {
+            await host.saveFile(blob, filename, type);
+            return 'files';
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        return 'download';
+    }
+
+    static fileName(name, extension) {
+        return (name.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toLowerCase() || 'my_font') + '.' + extension;
+    }
+
+    async exportFont(name) {
+        const font = FontGenerator.generateFont(this.characterMap, Object.assign({}, this.settings, { fontName: name }));
+        const filename = FontMaker.fileName(name, 'ttf');
+        const where = await this.saveFile(font.toArrayBuffer(), filename, 'font/ttf');
+        return { filename, where };
+    }
+
+    hasLetters() {
+        return Array.from(this.characterMap.values()).some(c => c.isDesigned());
+    }
+}
+
+/**
+ * Undo for the whole font. A step is either one letter or everything, and going back to a
+ * letter's step opens that letter, so nothing changes out of sight.
+ */
+class FontHistory {
+    constructor(app) {
+        this.app = app;
+        this.clear();
+    }
+
+    clear() {
+        this.past = [];
+        this.future = [];
+        this.open = null;
+        this.buttons();
+    }
+
+    letter(char) {
+        const c = this.app.characterMap.get(char.charCodeAt(0));
+        return { char, grid: c.grid.map(row => row.slice()), left: c.leftBearing, right: c.rightBearing };
+    }
+
+    font() {
+        return {
+            map: new Map(Array.from(this.app.characterMap, ([code, c]) => [code, c.clone()])),
+            settings: JSON.parse(JSON.stringify(this.app.settings)),
+            char: this.app.currentChar
+        };
+    }
+
+    push(step) {
+        this.past.push(step);
+        if (this.past.length > 200) this.past.shift();
+        this.future = [];
+        this.buttons();
+    }
+
+    begin() {
+        this.open = this.letter(this.app.currentChar);
+    }
+
+    /** Keep the step only if the letter is different now. Returns whether it was. */
+    commit() {
+        const before = this.open;
+        this.open = null;
+        if (!before) return false;
+        const now = this.letter(before.char);
+        if (JSON.stringify(now) === JSON.stringify(before)) return false;
+        this.push(before);
+        return true;
+    }
+
+    beginFont() {
+        this.push(this.font());
+    }
+
+    step(from, to) {
+        // Ctrl+Z in the middle of a stroke would pull the letter out from under it.
+        if (!from.length || this.open) return;
+        const app = this.app;
+        const step = from.pop();
+        if (step.map) {
+            to.push(this.font());
+            app.characterMap = step.map;
+            app.settings = step.settings;
+            app.selectCharacter(step.char);
+            app.uiManager.showSettings();
         } else {
-            this.uiManager.showToast(`Grid size changed to ${size}x${size} - data preserved`, 'success');
+            to.push(this.letter(step.char));
+            const c = app.characterMap.get(step.char.charCodeAt(0));
+            c.grid = step.grid;
+            c.leftBearing = step.left;
+            c.rightBearing = step.right;
+            app.selectCharacter(step.char);
         }
+        this.buttons();
+        app.changed();
     }
 
-    setCharHeight(height) {
-        this.settings.charHeight = height;
+    buttons() {
+        document.getElementById('btn-undo').disabled = !this.past.length;
+        document.getElementById('btn-redo').disabled = !this.future.length;
     }
-
-    setPreviewText(text) {
-        this.previewPanel.setText(text);
-    }
-
-    setPreviewSize(size) {
-        this.previewPanel.setFontSize(size);
-    }
-
-    /**
-     * Export font as TTF file
-     * Uses Platform.uploadAsset when embedded, downloads to computer otherwise
-     */
-    async exportTTF() {
-        const stats = FontGenerator.getCharacterCoverage(this.characterMap);
-
-        if (stats.designed === 0) {
-            this.uiManager.showToast('Please design at least one character before exporting', 'error');
-            return;
-        }
-
-        // Show modal with font name form
-        const modal = document.getElementById('modal-export');
-        const exportForm = document.getElementById('export-form');
-        const exportProgressContainer = document.getElementById('export-progress-container');
-        const exportFontNameInput = document.getElementById('export-font-name');
-        const confirmBtn = document.getElementById('btn-confirm-export');
-
-        // Reset modal state
-        exportForm.style.display = 'block';
-        exportProgressContainer.style.display = 'none';
-
-        const lastExportName = localStorage.getItem('fontmaker_last_export_name') || this.settings.fontName;
-        exportFontNameInput.value = lastExportName;
-
-        modal.classList.add('active');
-
-        setTimeout(() => {
-            exportFontNameInput.focus();
-            exportFontNameInput.select();
-        }, 100);
-
-        const self = this;
-
-        const handleConfirm = async () => {
-            confirmBtn.removeEventListener('click', handleConfirm);
-
-            const exportFontName = exportFontNameInput.value.trim() || 'MyPixelFont';
-            localStorage.setItem('fontmaker_last_export_name', exportFontName);
-
-            exportForm.style.display = 'none';
-            exportProgressContainer.style.display = 'block';
-
-            const statusDiv = document.getElementById('export-status');
-            const progressBar = document.getElementById('export-progress');
-
-            statusDiv.innerHTML = '';
-            progressBar.style.width = '0%';
-
-            try {
-                statusDiv.innerHTML = '<p style="color: #3b82f6;">Generating TTF font...</p>';
-                progressBar.style.width = '30%';
-
-                await new Promise(resolve => setTimeout(resolve, 200));
-
-                const font = FontGenerator.generateFont(self.characterMap, {
-                    fontName: exportFontName,
-                    gridSize: self.settings.gridSize,
-                    unitsPerEm: self.settings.unitsPerEm
-                });
-
-                progressBar.style.width = '60%';
-
-                const filename = exportFontName.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '.ttf';
-
-                // Platform.uploadAsset when embedded, download otherwise
-                if (window.Platform && Platform.isEmbedded) {
-                    statusDiv.innerHTML = '<p style="color: #3b82f6;">Exporting to your files...</p>';
-                    await new Promise(resolve => setTimeout(resolve, 100));
-
-                    const arrayBuffer = font.toArrayBuffer();
-                    const blob = new Blob([arrayBuffer], { type: 'font/ttf' });
-
-                    // Convert blob to data URL for Platform.uploadAsset
-                    const dataUrl = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onloadend = () => resolve(reader.result);
-                        reader.onerror = reject;
-                        reader.readAsDataURL(blob);
-                    });
-
-                    await Platform.uploadAsset(dataUrl, filename, 'font/ttf');
-
-                    progressBar.style.width = '100%';
-                    statusDiv.innerHTML = `
-                        <p style="color: #10b981;">TTF font exported to your files!</p>
-                        <p style="color: #a0a0a0; font-size: 13px; margin-top: 10px;">
-                            Font Family: ${exportFontName}
-                        </p>
-                        <p style="color: #a0a0a0; font-size: 13px;">
-                            File: ${filename}
-                        </p>
-                        <p style="color: #a0a0a0; font-size: 13px;">
-                            Characters: ${stats.designed} / ${stats.total} (${stats.percentage}%)
-                        </p>
-                    `;
-                } else {
-                    statusDiv.innerHTML = '<p style="color: #3b82f6;">Downloading TTF...</p>';
-                    await new Promise(resolve => setTimeout(resolve, 100));
-
-                    FontGenerator.downloadTTF(font, filename);
-
-                    progressBar.style.width = '100%';
-                    statusDiv.innerHTML = `
-                        <p style="color: #10b981;">TTF font downloaded!</p>
-                        <p style="color: #a0a0a0; font-size: 13px; margin-top: 10px;">
-                            Font Family: ${exportFontName}
-                        </p>
-                        <p style="color: #a0a0a0; font-size: 13px;">
-                            File: ${filename}
-                        </p>
-                        <p style="color: #a0a0a0; font-size: 13px;">
-                            Characters: ${stats.designed} / ${stats.total} (${stats.percentage}%)
-                        </p>
-                    `;
-                }
-
-                setTimeout(() => {
-                    modal.classList.remove('active');
-                }, 3000);
-
-            } catch (error) {
-                console.error('Export error:', error);
-                statusDiv.innerHTML = `<p style="color: #ef4444;">Export failed: ${error.message}</p>`;
-                progressBar.style.width = '0%';
-            }
-        };
-
-        confirmBtn.addEventListener('click', handleConfirm);
-
-        const handleEnter = (e) => {
-            if (e.key === 'Enter') {
-                exportFontNameInput.removeEventListener('keypress', handleEnter);
-                handleConfirm();
-            }
-        };
-        exportFontNameInput.addEventListener('keypress', handleEnter);
-    }
-
-    hasUnsavedChanges() {
-        for (const [code, character] of this.characterMap) {
-            if (character.isDesigned()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
 }

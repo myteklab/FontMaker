@@ -1,6 +1,9 @@
 /**
  * PathConverter.js
  * Converts pixel grid data to vector paths for font generation
+ *
+ * This app no longer uses it: outlines are in FontGenerator.js. Pages that build fonts from here
+ * load this file and lib/opentype.min.js by path, so both stay.
  */
 
 class PathConverter {

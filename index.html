@@ -3,371 +3,292 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FontMaker - Pixel Font Editor</title>
-    <link rel="stylesheet" href="assets/css/fontmaker.css">
+    <title>FontMaker</title>
+    <link rel="stylesheet" href="assets/css/fontmaker.css?v=4">
 </head>
 <body>
     <div id="app-container">
-        <!-- Header -->
         <header id="app-header">
             <div class="header-left">
-                <h1>
-                    <img src="icon.svg" alt="FontMaker" class="app-icon">
-                    FontMaker <span class="help-icon help-icon-large" data-help="intro" title="What is FontMaker?">?</span>
-                </h1>
+                <h1><img src="icon.svg" alt="" class="app-icon">FontMaker</h1>
+                <button type="button" class="help-icon" data-help="intro" title="What is a font?" aria-label="What is a font?">?</button>
             </div>
             <div class="header-right">
-                <button id="btn-export-ttf" class="btn btn-success" title="Export as TTF font file">
-                    Export TTF
-                </button>
-                <span class="help-icon" data-help="ttf-export" title="How does TTF export work?" style="margin-left: -3px; cursor: pointer;">?</span>
-                <button id="btn-template" class="btn btn-success" title="Load Template">
-                    Template
-                </button>
+                <button id="btn-start" class="btn btn-secondary">New font</button>
+                <button id="btn-poster" class="btn btn-secondary">Make a poster</button>
+                <button id="btn-export-ttf" class="btn btn-success">Export TTF</button>
+                <button type="button" class="help-icon" data-help="export" title="What is a TTF file?" aria-label="What is a TTF file?">?</button>
             </div>
         </header>
 
-        <!-- Main Content -->
         <div id="main-content">
-            <!-- Left Sidebar - Tools & Settings -->
             <aside id="sidebar-left">
                 <div class="panel">
-                    <h3>Settings <span class="help-icon" data-help="settings" title="Learn about settings">?</span></h3>
+                    <h3>Tools <button type="button" class="help-icon" data-help="tools" title="About the tools" aria-label="About the tools">?</button></h3>
+                    <div class="tool-buttons">
+                        <button class="tool-btn active" data-tool="pencil" title="Pencil (P)" aria-label="Pencil" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M13 7l4 4"/></svg><span>P</span></button>
+                        <button class="tool-btn" data-tool="eraser" title="Eraser (E)" aria-label="Eraser" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19l-5-5L13 4l7 7-8 8z"/><path d="M8 9l7 7M8 19h12"/></svg><span>E</span></button>
+                        <button class="tool-btn" data-tool="fill" title="Fill (F)" aria-label="Fill" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l7-7 7 7-7 7z"/><path d="M5 12h14M20 15c2 3 1 5 0 5s-2-2 0-5M9 3l3 3"/></svg><span>F</span></button>
+                        <button class="tool-btn" data-tool="line" title="Line (L)" aria-label="Line" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg><span>L</span></button>
+                        <button class="tool-btn" data-tool="move" title="Move (M)" aria-label="Move" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg><span>M</span></button>
+                        <button class="tool-btn" data-tool="spacing" title="Spacing (S)" aria-label="Spacing" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M20 4v16M8 12h8M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg><span>S</span></button>
+                    </div>
+                    <div class="action-buttons">
+                        <button id="btn-undo" class="action-btn" title="Undo (Ctrl+Z)" disabled><span class="action-icon">&#8630;</span><span class="action-label">Undo</span></button>
+                        <button id="btn-redo" class="action-btn" title="Redo (Ctrl+Y)" disabled><span class="action-icon">&#8631;</span><span class="action-label">Redo</span></button>
+                        <button id="btn-clear-char" class="action-btn" title="Clear this letter"><span class="action-icon">&times;</span><span class="action-label">Clear</span></button>
+                    </div>
+                </div>
+
+                <div class="panel" id="panel-style">
+                    <h3>Font style <button type="button" class="help-icon" data-help="style" title="About font styles" aria-label="About font styles">?</button></h3>
+                    <div class="shape-buttons">
+                        <button class="shape-btn" data-shape="squares"><canvas width="112" height="64"></canvas><span>Squares</span></button>
+                        <button class="shape-btn" data-shape="rounded"><canvas width="112" height="64"></canvas><span>Rounded</span></button>
+                        <button class="shape-btn" data-shape="smooth"><canvas width="112" height="64"></canvas><span>Smooth</span></button>
+                        <button class="shape-btn" data-shape="dots"><canvas width="112" height="64"></canvas><span>Dots</span></button>
+                    </div>
+                    <div class="style-toggles">
+                        <button id="btn-bold">Bold</button>
+                        <button id="btn-slant">Slanted</button>
+                        <button id="btn-hollow">Hollow</button>
+                    </div>
+                </div>
+
+                <details class="panel" id="panel-actions">
+                    <summary>Change this letter</summary>
+                    <div class="action-buttons">
+                        <button id="btn-copy-char" class="action-btn" title="Copy (Ctrl+C)"><span class="action-icon">&#10697;</span><span class="action-label">Copy</span></button>
+                        <button id="btn-paste-char" class="action-btn" title="Paste (Ctrl+V)"><span class="action-icon">&#10515;</span><span class="action-label">Paste</span></button>
+                        <button id="btn-flip-h" class="action-btn" title="Flip left to right"><span class="action-icon">&#8644;</span><span class="action-label">Flip H</span></button>
+                        <button id="btn-flip-v" class="action-btn" title="Flip top to bottom"><span class="action-icon">&#8645;</span><span class="action-label">Flip V</span></button>
+                        <button id="btn-center-h" class="action-btn" title="Center left to right"><span class="action-icon">&#8596;</span><span class="action-label">Center H</span></button>
+                        <button id="btn-center-v" class="action-btn" title="Center top to bottom"><span class="action-icon">&#8597;</span><span class="action-label">Center V</span></button>
+                    </div>
+                    <div class="shift-row">
+                        <span>Nudge</span>
+                        <button id="btn-shift-left" class="shift-btn" title="Move left">&larr;</button>
+                        <button id="btn-shift-up" class="shift-btn" title="Move up">&uarr;</button>
+                        <button id="btn-shift-down" class="shift-btn" title="Move down">&darr;</button>
+                        <button id="btn-shift-right" class="shift-btn" title="Move right">&rarr;</button>
+                        <button id="btn-center-both" class="shift-btn wide" title="Center both ways">Center</button>
+                    </div>
+                </details>
+
+                <details class="panel" id="panel-spacing">
+                    <summary>Spacing</summary>
                     <div class="form-group">
-                        <label>Font Name:</label>
+                        <label for="range-letter-gap">Gap between letters: <b id="letter-gap-label">2</b></label>
+                        <input type="range" id="range-letter-gap" min="0" max="8" value="2">
+                    </div>
+                    <label class="check"><input type="checkbox" id="checkbox-mono"> Same width for every letter</label>
+                    <div id="spacing-one">
+                        <p>Just <b id="spacing-letter">A</b> (or drag its edges with the Spacing tool)</p>
+                        <div class="stepper"><span>Left</span><button id="btn-left-less" aria-label="Less space on the left">&minus;</button><b id="left-value">normal</b><button id="btn-left-more" aria-label="More space on the left">+</button></div>
+                        <div class="stepper"><span>Right</span><button id="btn-right-less" aria-label="Less space on the right">&minus;</button><b id="right-value">normal</b><button id="btn-right-more" aria-label="More space on the right">+</button></div>
+                    </div>
+                    <div id="spacing-pairs">
+                        <p>Two letters together <button type="button" class="help-icon" data-help="spacing" title="About spacing" aria-label="About spacing">?</button></p>
+                        <div class="stepper"><input type="text" id="input-pair" maxlength="2" placeholder="AV" aria-label="Two letters"><button id="btn-pair-closer" aria-label="Closer">&minus;</button><b id="pair-value">0</b><button id="btn-pair-apart" aria-label="Further apart">+</button></div>
+                        <div id="pair-list"></div>
+                    </div>
+                </details>
+
+                <details class="panel" id="panel-settings">
+                    <summary>Font settings</summary>
+                    <div class="form-group">
+                        <label for="input-font-name">Font name</label>
                         <input type="text" id="input-font-name" value="MyPixelFont" maxlength="50">
                     </div>
                     <div class="form-group">
-                        <label>Grid Size:</label>
-                        <select id="select-grid-size">
-                            <option value="5">5x5 (Micro)</option>
-                            <option value="7">7x7 (Tiny - Odd)</option>
-                            <option value="8">8x8 (Tiny - Even)</option>
-                            <option value="9">9x9 (Small - Odd)</option>
-                            <option value="11">11x11 (Medium - Odd)</option>
-                            <option value="13">13x13 (Medium+ - Odd)</option>
-                            <option value="15">15x15 (Large - Odd)</option>
-                            <option value="16" selected>16x16 (Standard - Even)</option>
-                            <option value="17">17x17 (Large+ - Odd)</option>
-                            <option value="24">24x24 (XL - Even)</option>
-                            <option value="32">32x32 (XXL - Even)</option>
-                        </select>
-                        <small style="color: #a0a0a0; display: block; margin-top: 5px;">Odd grids have a center pixel for perfect symmetry</small>
+                        <label for="select-grid-size">Grid size <button type="button" class="help-icon" data-help="settings" title="About the grid and the baseline" aria-label="About the grid and the baseline">?</button></label>
+                        <select id="select-grid-size"><option value="5">5 by 5</option><option value="7">7 by 7</option><option value="8">8 by 8</option><option value="9">9 by 9</option><option value="11">11 by 11</option><option value="13">13 by 13</option><option value="15">15 by 15</option><option value="16" selected>16 by 16</option><option value="17">17 by 17</option><option value="24">24 by 24</option><option value="32">32 by 32</option></select>
                     </div>
                     <div class="form-group">
-                        <label>Character Height:</label>
-                        <input type="number" id="input-char-height" value="16" min="1" max="100">
-                        <small>Font units (affects TTF generation)</small>
+                        <label for="input-baseline">Baseline: squares from the top</label>
+                        <input type="number" id="input-baseline" value="12" min="1" max="16">
                     </div>
-                </div>
-
-                <div class="panel">
-                    <h3>Tools <span class="help-icon" data-help="tools" title="Learn about tools">?</span></h3>
-                    <div class="tool-buttons">
-                        <button class="tool-btn active" data-tool="pencil" title="Pencil (P)">P</button>
-                        <button class="tool-btn" data-tool="eraser" title="Eraser (E)">E</button>
-                        <button class="tool-btn" data-tool="fill" title="Fill (F)">F</button>
-                        <button class="tool-btn" data-tool="line" title="Line (L)">L</button>
-                        <button class="tool-btn" data-tool="move" title="Move (M)">M</button>
-                    </div>
-                </div>
-
-                <div class="panel">
-                    <h3>Actions <span class="help-icon" data-help="actions" title="Learn about actions">?</span></h3>
-
-                    <!-- History -->
-                    <div class="action-section">
-                        <label class="action-section-label">History</label>
-                        <div class="action-buttons">
-                            <button id="btn-undo" class="action-btn" title="Undo (Ctrl+Z)" disabled>
-                                <span class="action-icon">&#8630;</span>
-                                <span class="action-label">Undo</span>
-                            </button>
-                            <button id="btn-redo" class="action-btn" title="Redo (Ctrl+Y)" disabled>
-                                <span class="action-icon">&#8631;</span>
-                                <span class="action-label">Redo</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Edit -->
-                    <div class="action-section">
-                        <label class="action-section-label">Edit</label>
-                        <div class="action-buttons">
-                            <button id="btn-copy-char" class="action-btn" title="Copy (Ctrl+C)">
-                                <span class="action-icon">&#9112;</span>
-                                <span class="action-label">Copy</span>
-                            </button>
-                            <button id="btn-paste-char" class="action-btn" title="Paste (Ctrl+V)">
-                                <span class="action-icon">&#9112;</span>
-                                <span class="action-label">Paste</span>
-                            </button>
-                            <button id="btn-clear-char" class="action-btn" title="Clear Character">
-                                <span class="action-icon">&times;</span>
-                                <span class="action-label">Clear</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Transform -->
-                    <div class="action-section">
-                        <label class="action-section-label">Transform</label>
-                        <div class="action-buttons">
-                            <button id="btn-flip-h" class="action-btn" title="Flip Horizontal">
-                                <span class="action-icon">&#8644;</span>
-                                <span class="action-label">Flip H</span>
-                            </button>
-                            <button id="btn-flip-v" class="action-btn" title="Flip Vertical">
-                                <span class="action-icon">&#8645;</span>
-                                <span class="action-label">Flip V</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Shift -->
-                    <div class="action-section">
-                        <label class="action-section-label">Shift</label>
-                        <div class="shift-controls">
-                            <button id="btn-shift-up" class="shift-btn shift-up" title="Shift Up">&uarr;</button>
-                            <button id="btn-shift-left" class="shift-btn shift-left" title="Shift Left">&larr;</button>
-                            <button id="btn-shift-right" class="shift-btn shift-right" title="Shift Right">&rarr;</button>
-                            <button id="btn-shift-down" class="shift-btn shift-down" title="Shift Down">&darr;</button>
-                        </div>
-                    </div>
-
-                    <!-- Center -->
-                    <div class="action-section">
-                        <label class="action-section-label">Align</label>
-                        <div class="action-buttons">
-                            <button id="btn-center-h" class="action-btn" title="Center Horizontally">
-                                <span class="action-icon">&#8644;</span>
-                                <span class="action-label">Center H</span>
-                            </button>
-                            <button id="btn-center-v" class="action-btn" title="Center Vertically">
-                                <span class="action-icon">&#8645;</span>
-                                <span class="action-label">Center V</span>
-                            </button>
-                            <button id="btn-center-both" class="action-btn" title="Center Both">
-                                <span class="action-icon">+</span>
-                                <span class="action-label">Center</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                </details>
             </aside>
 
-            <!-- Center - Grid Editor -->
             <main id="editor-main">
-                <div class="panel" style="height: 100%;">
-                    <div id="editor-header">
-                        <h3>Current Character: <span id="current-char-display">A</span></h3>
-                        <div class="grid-controls">
-                            <label>
-                                <input type="checkbox" id="checkbox-show-grid" checked> Show Grid
-                            </label>
-                            <label>
-                                <input type="checkbox" id="checkbox-show-baseline" checked> Show Baseline
-                                <span class="help-icon" id="baseline-help-icon" title="Learn about the baseline">?</span>
-                            </label>
-                            <label style="color: #10b981;">
-                                <input type="checkbox" id="checkbox-mirror-mode"> Mirror Mode
-                                <span class="help-icon" data-help="mirror" title="Learn about mirror mode">?</span>
-                            </label>
-                            <button id="btn-zoom-in" class="btn-icon" title="Zoom In (+)">+</button>
-                            <button id="btn-zoom-out" class="btn-icon" title="Zoom Out (-)">-</button>
-                        </div>
+                <div id="editor-header">
+                    <h2>Drawing <span id="current-char-display">A</span></h2>
+                    <div class="grid-controls">
+                        <label><input type="checkbox" id="checkbox-show-grid" checked> Grid</label>
+                        <label><input type="checkbox" id="checkbox-show-baseline" checked> Baseline</label>
+                        <label><input type="checkbox" id="checkbox-neighbors" checked> Neighbors</label>
+                        <label class="mirror"><input type="checkbox" id="checkbox-mirror-mode"> Mirror Mode</label>
+                        <button id="btn-zoom-out" class="btn-icon" title="Zoom out (-)" aria-label="Zoom out">&minus;</button>
+                        <button id="btn-zoom-in" class="btn-icon" title="Zoom in (+)" aria-label="Zoom in">+</button>
                     </div>
-                    <div id="canvas-container">
-                        <canvas id="grid-canvas"></canvas>
-                    </div>
+                </div>
+                <div id="helper-bar" hidden></div>
+                <div id="canvas-container">
+                    <canvas id="grid-canvas" aria-label="Drawing grid"></canvas>
                 </div>
             </main>
 
-            <!-- Right Sidebar - Character Selection & Preview -->
             <aside id="sidebar-right">
                 <div class="panel">
-                    <h3>Characters <span class="help-icon" data-help="characters" title="Learn about characters">?</span></h3>
+                    <h3>Characters</h3>
                     <div id="character-tabs">
+                        <button class="char-tab" data-charset="word" hidden>My word</button>
                         <button class="char-tab active" data-charset="uppercase">A-Z</button>
                         <button class="char-tab" data-charset="lowercase">a-z</button>
                         <button class="char-tab" data-charset="numbers">0-9</button>
                         <button class="char-tab" data-charset="symbols">!@#</button>
                     </div>
-                    <div id="character-grid">
-                        <!-- Character buttons will be generated here -->
+                    <div id="character-grid"></div>
+                    <div id="progress-stats">
+                        <span><span id="stat-chars-designed">0</span> of <span id="stat-chars-total">94</span> drawn</span>
+                        <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
                     </div>
                 </div>
 
                 <div class="panel">
-                    <h3>Preview <span class="help-icon" data-help="preview" title="Learn about preview">?</span></h3>
+                    <h3>Preview</h3>
                     <div class="form-group">
-                        <label>Preview Text:</label>
+                        <label for="input-preview-text">Preview Text</label>
                         <input type="text" id="input-preview-text" value="The quick brown fox jumps over the lazy dog">
-                    </div>
-                    <div class="form-group">
-                        <label>Preview Size:</label>
-                        <input type="range" id="range-preview-size" min="12" max="72" value="32">
-                        <span id="preview-size-label">32px</span>
                     </div>
                     <div id="preview-container">
                         <canvas id="preview-canvas"></canvas>
                     </div>
-                </div>
-
-                <div class="panel">
-                    <h3>Progress <span class="help-icon" data-help="progress" title="Learn about progress">?</span></h3>
-                    <div id="progress-stats">
-                        <div class="stat-item">
-                            <span class="stat-label">Characters:</span>
-                            <span id="stat-chars-designed">0</span> / <span id="stat-chars-total">95</span>
-                        </div>
-                        <div class="progress-bar">
-                            <div id="progress-fill" class="progress-fill"></div>
-                        </div>
+                    <div class="form-group size-row">
+                        <label for="range-preview-size">Size</label>
+                        <input type="range" id="range-preview-size" min="12" max="96" value="32">
+                        <span id="preview-size-label">32px</span>
                     </div>
                 </div>
             </aside>
         </div>
     </div>
 
-    <!-- Export Modal -->
-    <div id="modal-export" class="modal">
-        <div class="modal-content">
+    <div id="modal-start" class="modal" role="dialog" aria-label="Start a font">
+        <div class="modal-content wide">
             <div class="modal-header">
-                <h2>Export Font</h2>
-                <button class="modal-close">&times;</button>
+                <h2>Start a font</h2>
+                <button class="modal-close" aria-label="Close">&times;</button>
             </div>
             <div class="modal-body">
-                <div id="export-form">
+                <p>Pick one, then change any letter you like.</p>
+                <p id="start-replaces" hidden>This replaces the font you have open. Undo brings it back.</p>
+                <div id="starter-list"></div>
+                <div class="start-row">
+                    <button id="btn-start-blank" class="btn btn-secondary">Blank grid</button>
+                    <button id="btn-start-handwriting" class="btn btn-secondary">Use my handwriting</button>
+                    <label>Just one word? <input type="text" id="input-just-word" maxlength="24" placeholder="Your name"></label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-export" class="modal" role="dialog" aria-label="Export font">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Export your font</h2>
+                <button class="modal-close" aria-label="Close">&times;</button>
+            </div>
+            <form class="modal-body" id="export-form">
+                <div class="form-group">
+                    <label for="export-font-name">The name other programs will show</label>
+                    <input type="text" id="export-font-name" class="form-control" maxlength="50">
+                </div>
+                <p id="export-count"></p>
+                <button id="btn-confirm-export" type="submit" class="btn btn-success">Export TTF</button>
+                <p id="export-status" role="status"></p>
+                <p id="export-uses"></p>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-poster" class="modal" role="dialog" aria-label="Make a poster">
+        <div class="modal-content wide">
+            <div class="modal-header">
+                <h2>Show off your font</h2>
+                <button class="modal-close" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body poster-body">
+                <div class="poster-stage"><canvas id="poster-canvas"></canvas></div>
+                <div class="poster-controls">
+                    <div class="style-toggles">
+                        <button data-poster="poster">Poster</button>
+                        <button data-poster="tag">Name tag</button>
+                        <button data-poster="title">Game title</button>
+                    </div>
                     <div class="form-group">
-                        <label for="export-font-name">Font Name:</label>
-                        <input type="text" id="export-font-name" class="form-control" placeholder="MyPixelFont" maxlength="50">
-                        <small style="color: #a0a0a0; display: block; margin-top: 5px;">This will be the font family name shown in your operating system</small>
+                        <label for="input-poster-text">Words</label>
+                        <textarea id="input-poster-text" class="form-control" rows="3" maxlength="120"></textarea>
                     </div>
-                    <div style="display: flex; gap: 10px; margin-top: 20px;">
-                        <button id="btn-confirm-export" class="btn btn-success" style="flex: 1;">Export TTF</button>
-                        <button class="btn modal-close" style="flex: 1;">Cancel</button>
-                    </div>
-                </div>
-                <div id="export-progress-container" style="display: none;">
-                    <p>Your font is being generated...</p>
-                    <div class="progress-bar">
-                        <div id="export-progress" class="progress-fill"></div>
-                    </div>
-                    <div id="export-status"></div>
+                    <div id="poster-colors"></div>
+                    <button id="btn-save-poster" class="btn btn-success">Save picture</button>
+                    <p id="poster-status" role="status"></p>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Template Selection Modal -->
-    <div id="modal-template" class="modal">
+    <div id="modal-handwriting" class="modal" role="dialog" aria-label="Use my handwriting">
+        <div class="modal-content wide">
+            <div class="modal-header">
+                <h2>Turn your handwriting into a font</h2>
+                <button class="modal-close" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="sheet-steps">
+                    <ol>
+                        <li>Print the sheet. <button id="btn-print-sheet" class="btn btn-secondary">Print the sheet</button></li>
+                        <li>Write one letter in each box with a dark marker. A thin pencil is too light.</li>
+                        <li>Show the whole sheet to the camera. <button id="btn-open-camera" class="btn btn-success">Open the camera</button>
+                            <button id="btn-pick-photo" class="btn btn-secondary">Use a photo from Files</button></li>
+                    </ol>
+                    <p class="quiet">Pictures are read on this computer. They are not saved or sent.</p>
+                </div>
+                <video id="sheet-video" playsinline muted></video>
+                <p id="sheet-status" role="status"></p>
+                <div id="sheet-letters"></div>
+                <div class="sheet-review">
+                    <button id="btn-use-letters" class="btn btn-success">Use these letters</button>
+                    <button id="btn-scan-again" class="btn btn-secondary">Try again</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-help" class="modal" role="dialog" aria-label="Help">
         <div class="modal-content">
-            <div class="modal-header">
-                <h2>Choose a Template</h2>
-                <button class="modal-close">&times;</button>
-            </div>
-            <div class="modal-body">
-                <p>Start with a pre-designed font template. You can customize any character after loading!</p>
-                <div id="template-list" class="template-list">
-                    <!-- Templates will be loaded here by JavaScript -->
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Baseline Help Modal -->
-    <div id="modal-baseline-help" class="modal">
-        <div class="modal-content modal-baseline-help">
-            <div class="modal-header">
-                <h2>What is the Baseline?</h2>
-                <button class="modal-close">&times;</button>
-            </div>
-            <div class="modal-body">
-                <p class="baseline-intro">The baseline is an <strong>invisible horizontal line</strong> that most letters "sit" on. Think of it like the lines on notebook paper - all your letters rest on this line to keep text aligned.</p>
-
-                <h3>Why It's Critical</h3>
-                <div class="baseline-comparison">
-                    <div class="comparison-item">
-                        <h4>Without Baseline</h4>
-                        <p>Letters bounce up and down randomly:</p>
-                        <div class="example-text bad">A b C d</div>
-                        <p class="note">Looks unprofessional!</p>
-                    </div>
-                    <div class="comparison-item">
-                        <h4>With Baseline</h4>
-                        <p>Letters align consistently:</p>
-                        <div class="example-text good">A b C d</div>
-                        <p class="note">Clean and readable!</p>
-                    </div>
-                </div>
-
-                <h3>In FontMaker</h3>
-                <p>The baseline appears as a <strong style="color: #7c3aed;">purple dashed line</strong> at 75% from the top of the grid.</p>
-
-                <div class="baseline-zones">
-                    <div class="zone">
-                        <strong>Top 75%:</strong> Main character area (uppercase, lowercase bodies)
-                    </div>
-                    <div class="zone baseline-zone">
-                        <strong>--- BASELINE ---</strong>
-                    </div>
-                    <div class="zone">
-                        <strong>Bottom 25%:</strong> Space for descenders (g, j, p, q, y tails)
-                    </div>
-                </div>
-
-                <h3>Character Types</h3>
-                <ul class="char-types">
-                    <li><strong>Normal Letters</strong> (A, B, C, E, M, etc.) - Bottom pixels touch the baseline</li>
-                    <li><strong>Letters with Descenders</strong> (g, j, p, q, y) - Main body on baseline, tail goes below</li>
-                    <li><strong>Lowercase Letters</strong> (a, c, e, o, s, etc.) - Shorter, but still sit on baseline</li>
-                </ul>
-
-                <h3>Quick Tips</h3>
-                <ul class="tips-list">
-                    <li><strong>Uppercase:</strong> Use most space above baseline, leave bottom ~25% empty</li>
-                    <li><strong>Lowercase:</strong> Use middle 50-70% above baseline</li>
-                    <li><strong>Descenders:</strong> Let g, j, p, q, y drop into lower 25%</li>
-                    <li><strong>Numbers:</strong> Usually same height as uppercase</li>
-                </ul>
-            </div>
-        </div>
-    </div>
-
-    <!-- Notification Toast -->
-    <div id="toast" class="toast"></div>
-
-    <!-- Help Modals -->
-    <div id="modal-help" class="modal">
-        <div class="modal-content modal-help">
             <div class="modal-header">
                 <h2 id="help-modal-title">Help</h2>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Close">&times;</button>
             </div>
-            <div class="modal-body" id="help-modal-body">
-                <!-- Content populated by JavaScript -->
-            </div>
+            <div class="modal-body" id="help-modal-body"></div>
         </div>
     </div>
 
-    <!-- Scripts -->
-    <script src="lib/opentype.min.js"></script>
-    <script src="js/Character.js"></script>
-    <script src="js/GridEditor.js"></script>
-    <script src="js/PathConverter.js"></script>
-    <script src="js/FontGenerator.js"></script>
-    <script src="js/PreviewPanel.js"></script>
-    <script src="js/FontProject.js"></script>
-    <script src="js/TemplateManager.js"></script>
-    <script src="js/HelpSystem.js"></script>
-    <script src="js/UIManager.js"></script>
-    <script src="js/FontMaker.js"></script>
+    <div id="toast" class="toast" role="status"></div>
+    <div id="print-sheet"></div>
 
+    <script src="js/Character.js?v=4"></script>
+    <script src="js/FontGenerator.js?v=4"></script>
+    <script src="js/FontProject.js?v=4"></script>
+    <script src="js/StarterFonts.js?v=4"></script>
+    <script src="js/LetterHelper.js?v=4"></script>
+    <script src="js/SheetReader.js?v=4"></script>
+    <script src="js/GridEditor.js?v=4"></script>
+    <script src="js/PreviewPanel.js?v=4"></script>
+    <script src="js/UIManager.js?v=4"></script>
+    <script src="js/Poster.js?v=4"></script>
+    <script src="js/Handwriting.js?v=4"></script>
+    <script src="js/HelpSystem.js?v=4"></script>
+    <script src="js/FontMaker.js?v=4"></script>
     <script>
         'use strict';
         window.addEventListener('load', function () {
             window.fontMaker = new FontMaker();
+            new HelpSystem();
+            // Inside a page that loads projects, that page decides when a font is new.
+            if (window.parent === window) window.fontMaker.startDialog.open();
         });
     </script>
 </body>

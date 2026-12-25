@@ -1,62 +1,55 @@
 /**
  * FontProject.js
- * Handles serialization and deserialization of font project data
+ * The saved project: which squares are on, and how the font is shaped and spaced.
  */
 
 class FontProject {
-    constructor() {
-        // No-op — platform handles save/load
-    }
-
-    /**
-     * Serialize project data to JSON
-     * @param {Map} characterMap - Map of characters
-     * @param {Object} settings - Font settings
-     * @returns {Object} Serialized project data
-     */
     serializeProject(characterMap, settings) {
         const characters = {};
-
         characterMap.forEach((character, charCode) => {
-            if (character.isDesigned()) {
-                characters[charCode] = character.toJSON();
-            }
+            if (character.isDesigned()) characters[charCode] = character.toJSON();
         });
 
         return {
-            version: '1.0',
+            version: '1.1',
             fontName: settings.fontName,
             gridSize: settings.gridSize,
-            charHeight: settings.charHeight,
+            // Nothing reads this any more. Kept so a 1.0 reader still finds it.
+            charHeight: settings.gridSize,
+            baseline: settings.baseline,
+            style: Object.assign({}, settings.style),
+            letterGap: settings.letterGap,
+            mono: settings.mono,
+            pairs: Object.assign({}, settings.pairs),
+            word: settings.word || '',
             characters: characters,
             created: new Date().toISOString(),
             characterCount: Object.keys(characters).length
         };
     }
 
-    /**
-     * Deserialize project data from JSON
-     * @param {Object} projectData - Serialized project data
-     * @returns {Object} Deserialized data {characterMap, settings}
-     */
+    /** Projects saved before 1.1 have none of the style or spacing fields. */
     deserializeProject(projectData) {
         const characterMap = new Map();
+        Object.keys(projectData.characters || {}).forEach(charCode => {
+            characterMap.set(parseInt(charCode, 10), Character.fromJSON(projectData.characters[charCode]));
+        });
 
-        if (projectData.characters) {
-            Object.keys(projectData.characters).forEach(charCode => {
-                const charData = projectData.characters[charCode];
-                const character = Character.fromJSON(charData);
-                characterMap.set(parseInt(charCode), character);
-            });
-        }
-
-        return {
-            characterMap: characterMap,
-            settings: {
-                fontName: projectData.fontName || 'Untitled Font',
-                gridSize: projectData.gridSize || 16,
-                charHeight: projectData.charHeight || 16
-            }
+        const gridSize = projectData.gridSize || 16;
+        const gap = projectData.letterGap;
+        const settings = {
+            fontName: projectData.fontName || 'Untitled Font',
+            gridSize: gridSize,
+            charHeight: gridSize,
+            baseline: projectData.baseline || Math.floor(gridSize * 0.75),
+            style: Object.assign({ shape: 'squares', bold: false, slant: false, hollow: false }, projectData.style),
+            letterGap: typeof gap === 'number' ? gap : null,
+            mono: !!projectData.mono,
+            pairs: Object.assign({}, projectData.pairs),
+            word: projectData.word || ''
         };
+        // The portfolio and Language Maker hand only the map to FontGenerator.
+        characterMap.settings = settings;
+        return { characterMap, settings };
     }
 }

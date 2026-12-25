@@ -1,573 +1,305 @@
 /**
  * GridEditor.js
- * Handles the pixel grid canvas and drawing interactions
+ * The big grid: drawing, moving, and dragging a letter's edges to space it.
+ *
+ * The canvas is wider than the grid. The letters on each side of this one in the preview text
+ * show there at their true distance.
  */
 
 class GridEditor {
-    /**
-     * Create a new grid editor
-     * @param {HTMLCanvasElement} canvas - The canvas element
-     */
-    constructor(canvas) {
+    constructor(canvas, app) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
+        this.app = app;
 
-        // Grid settings
-        this.gridSize = 16;
-        this.pixelSize = 20; // Size of each pixel in screen pixels
+        this.character = null;
+        this.currentTool = 'pencil';
         this.showGrid = true;
         this.showBaseline = true;
-        this.baselineY = Math.floor(this.gridSize * 0.75); // Baseline at 75% from top
+        this.showNeighbors = true;
+        this.mirrorMode = false;
+        this.zoomLevel = 1;
+        this.stroke = null;
 
-        // Current character
-        this.character = new Character('A', this.gridSize);
-
-        // Drawing state
-        this.isDrawing = false;
-        this.currentTool = 'pencil'; // pencil, eraser, fill, line, move
-        this.lineStart = null;
-        this.tempLine = null;
-        this.isRightClick = false;
-        this.mirrorMode = false; // Vertical mirror mode
-
-        // Move tool state
-        this.moveStart = null;
-        this.moveOffset = { x: 0, y: 0 };
-
-        // Undo/Redo stacks
-        this.undoStack = [];
-        this.redoStack = [];
-        this.maxUndoSteps = 50; // Limit undo history to prevent memory issues
-
-        // Zoom
-        this.zoomLevel = 1.0;
-
-        // Initialize canvas
-        this.updateCanvasSize();
-        this.setupEventListeners();
-        this.render();
+        canvas.addEventListener('pointerdown', e => this.onDown(e));
+        canvas.addEventListener('pointermove', e => this.onMove(e));
+        canvas.addEventListener('pointerup', e => this.onUp(e));
+        canvas.addEventListener('pointercancel', () => this.cancel());
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+        window.addEventListener('resize', () => this.render());
     }
 
-    /**
-     * Update canvas size based on grid and zoom
-     */
-    updateCanvasSize() {
-        const size = this.gridSize * this.pixelSize * this.zoomLevel;
-        this.canvas.width = size;
-        this.canvas.height = size;
-        this.canvas.style.width = size + 'px';
-        this.canvas.style.height = size + 'px';
+    /** Replaced by the app, and wrapped by whatever saves the project. */
+    onChange() {}
+
+    get gridSize() {
+        return this.app.settings.gridSize;
     }
 
-    /**
-     * Setup mouse event listeners
-     */
-    setupEventListeners() {
-        this.canvas.addEventListener('mousedown', this.onMouseDown.bind(this));
-        this.canvas.addEventListener('mousemove', this.onMouseMove.bind(this));
-        this.canvas.addEventListener('mouseup', this.onMouseUp.bind(this));
-        this.canvas.addEventListener('mouseleave', this.onMouseUp.bind(this));
-
-        // Prevent context menu on right-click
-        this.canvas.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            return false;
-        });
+    /** Empty columns on each side, where the neighbors show. */
+    get margin() {
+        return Math.ceil(this.gridSize * 0.45);
     }
 
-    /**
-     * Get grid coordinates from mouse event
-     * @param {MouseEvent} e - Mouse event
-     * @returns {Object} Grid coordinates {x, y}
-     */
-    getGridCoords(e) {
-        const rect = this.canvas.getBoundingClientRect();
-        const x = Math.floor((e.clientX - rect.left) / (this.pixelSize * this.zoomLevel));
-        const y = Math.floor((e.clientY - rect.top) / (this.pixelSize * this.zoomLevel));
-        return { x, y };
-    }
-
-    /**
-     * Mouse down event handler
-     */
-    onMouseDown(e) {
-        e.preventDefault();
-        this.isDrawing = true;
-        this.isRightClick = (e.button === 2); // Right mouse button
-        const { x, y } = this.getGridCoords(e);
-
-        if (this.currentTool === 'fill' && !this.isRightClick) {
-            this.saveState(); // Save before fill
-            this.character.floodFill(x, y);
-            this.render();
-            this.onChange();
-        } else if (this.currentTool === 'line' && !this.isRightClick) {
-            this.lineStart = { x, y };
-            this.tempLine = null;
-            // Don't save state yet - wait until line is completed
-        } else if (this.currentTool === 'move' && !this.isRightClick) {
-            this.moveStart = { x, y };
-            this.moveOffset = { x: 0, y: 0 };
-            // Don't save state yet - wait until move is completed
-        } else {
-            // Save state before starting to draw
-            if (!this.savedDrawingState) {
-                this.saveState();
-                this.savedDrawingState = true;
-            }
-            this.drawPixel(x, y);
-        }
-    }
-
-    /**
-     * Mouse move event handler
-     */
-    onMouseMove(e) {
-        if (!this.isDrawing) return;
-
-        const { x, y } = this.getGridCoords(e);
-
-        if (this.currentTool === 'line' && this.lineStart) {
-            // Show temporary line preview
-            this.tempLine = { x, y };
-            this.render();
-        } else if (this.currentTool === 'move' && this.moveStart) {
-            // Calculate offset from start position
-            this.moveOffset = {
-                x: x - this.moveStart.x,
-                y: y - this.moveStart.y
-            };
-            this.render();
-        } else if (this.currentTool !== 'fill') {
-            this.drawPixel(x, y);
-        }
-    }
-
-    /**
-     * Mouse up event handler
-     */
-    onMouseUp(e) {
-        if (this.isDrawing && this.currentTool === 'line' && this.lineStart && !this.isRightClick) {
-            const { x, y } = this.getGridCoords(e);
-            const value = this.currentTool !== 'eraser';
-
-            this.saveState(); // Save before drawing line
-
-            // Draw main line
-            this.character.drawLine(this.lineStart.x, this.lineStart.y, x, y, value);
-
-            // Draw mirrored line if mirror mode is enabled
-            if (this.mirrorMode) {
-                const mirrorStartX = this.gridSize - 1 - this.lineStart.x;
-                const mirrorEndX = this.gridSize - 1 - x;
-                this.character.drawLine(mirrorStartX, this.lineStart.y, mirrorEndX, y, value);
-            }
-
-            this.lineStart = null;
-            this.tempLine = null;
-            this.render();
-            this.onChange();
-        } else if (this.isDrawing && this.currentTool === 'move' && this.moveStart && !this.isRightClick) {
-            // Apply the move if there was any offset
-            if (this.moveOffset.x !== 0 || this.moveOffset.y !== 0) {
-                this.saveState(); // Save before moving
-                this.applyMove(this.moveOffset.x, this.moveOffset.y);
-                this.onChange();
-            }
-
-            this.moveStart = null;
-            this.moveOffset = { x: 0, y: 0 };
-            this.render();
-        }
-
-        this.isDrawing = false;
-        this.isRightClick = false;
-        this.savedDrawingState = false; // Reset for next drawing operation
-    }
-
-    /**
-     * Draw or erase a pixel
-     * @param {number} x - Grid X coordinate
-     * @param {number} y - Grid Y coordinate
-     */
-    drawPixel(x, y) {
-        if (x < 0 || x >= this.gridSize || y < 0 || y >= this.gridSize) return;
-
-        // Right-click always erases, left-click uses current tool
-        const value = this.isRightClick ? false : (this.currentTool === 'pencil');
-
-        // Draw main pixel
-        this.character.setPixel(x, y, value);
-
-        // Draw mirrored pixel if mirror mode is enabled
-        if (this.mirrorMode) {
-            const mirrorX = this.gridSize - 1 - x;
-            this.character.setPixel(mirrorX, y, value);
-        }
-
-        this.render();
-        this.onChange();
-    }
-
-    /**
-     * Set the current character to edit
-     * @param {Character} character - Character to edit
-     */
     setCharacter(character) {
+        this.cancel();
         this.character = character;
-
-        // Update grid size if different
-        if (this.gridSize !== character.gridSize) {
-            this.gridSize = character.gridSize;
-            this.baselineY = Math.floor(this.gridSize * 0.75);
-            this.updateCanvasSize();
-        }
-
-        // Clear undo/redo stacks when switching characters
-        this.undoStack = [];
-        this.redoStack = [];
-        this.updateUndoRedoButtons();
-
         this.render();
     }
 
-    /**
-     * Set the current drawing tool
-     * @param {string} tool - Tool name ('pencil', 'eraser', 'fill', 'line', 'move')
-     */
     setTool(tool) {
+        this.cancel();
         this.currentTool = tool;
-        this.lineStart = null;
-        this.tempLine = null;
-        this.moveStart = null;
-        this.moveOffset = { x: 0, y: 0 };
+        this.canvas.style.cursor = { fill: 'cell', move: 'move', spacing: 'ew-resize' }[tool] || 'crosshair';
+        this.render();
+    }
 
-        // Update cursor
+    setMirrorMode(on) {
+        this.mirrorMode = on;
+        this.render();
+    }
+
+    zoom(by) {
+        this.zoomLevel = Math.max(0.6, Math.min(3, Math.round((this.zoomLevel + by) * 10) / 10));
+        this.render();
+    }
+
+    // ---- pointer ----
+
+    /** The square under the pointer. Not clamped: a line may start outside the grid. */
+    cell(e) {
+        const box = this.canvas.getBoundingClientRect();
+        const x = (e.clientX - box.left) / this.square - this.margin;
+        return { x: Math.floor(x), y: Math.floor((e.clientY - box.top) / this.square), exact: x };
+    }
+
+    onDown(e) {
+        if (this.stroke || (e.button !== 0 && e.button !== 2)) return;
+        // Focus leaves the text boxes, so the tool keys work after drawing. preventDefault
+        // here would do that too, but it also stops the mouse events a guide listens for.
+        if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+        if (this.canvas.setPointerCapture && e.pointerId !== undefined) {
+            try { this.canvas.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ }
+        }
+        const at = this.cell(e);
+        const erase = e.button === 2 || this.currentTool === 'eraser';
+        const tool = e.button === 2 ? 'eraser' : this.currentTool;
+        this.app.history.begin();
+        this.stroke = { tool, erase, from: at, last: at };
+
         if (tool === 'fill') {
-            this.canvas.style.cursor = 'pointer';
-        } else if (tool === 'move') {
-            this.canvas.style.cursor = 'move';
-        } else {
-            this.canvas.style.cursor = 'crosshair';
+            this.character.floodFill(at.x, at.y);
+            this.finish();
+        } else if (tool === 'spacing') {
+            const edges = this.edges();
+            this.stroke.side = edges && (at.exact < (edges.left + edges.right) / 2 ? 'leftBearing' : 'rightBearing');
+            this.stroke.start = edges && this.character[this.stroke.side];
+            if (!edges) this.cancel();
+        } else if (tool === 'pencil' || tool === 'eraser') {
+            this.draw(at, at);
         }
     }
 
-    /**
-     * Toggle grid visibility
-     */
-    toggleGrid() {
-        this.showGrid = !this.showGrid;
+    onMove(e) {
+        const s = this.stroke;
+        if (!s) return;
+        const at = this.cell(e);
+        if (s.tool === 'pencil' || s.tool === 'eraser') {
+            if (at.x === s.last.x && at.y === s.last.y) return;
+            this.draw(s.last, at);
+        } else if (s.tool === 'spacing') {
+            const moved = Math.round(at.exact - s.from.exact);
+            const ink = FontGenerator.inkBounds(this.character);
+            const reach = ink.maxX - ink.minX + 1;
+            const value = s.start + (s.side === 'leftBearing' ? -moved : moved);
+            this.character[s.side] = Math.max(-reach, Math.min(this.gridSize, value));
+            this.app.uiManager.showSpacing();
+        }
+        s.last = at;
+        this.render();
+        this.app.previewPanel.render();
+    }
+
+    onUp(e) {
+        const s = this.stroke;
+        if (!s) return;
+        const at = this.cell(e);
+        if (s.tool === 'line') this.draw(s.from, at);
+        if (s.tool === 'move') {
+            this.character.grid = this.moved(at.x - s.from.x, at.y - s.from.y);
+        }
+        this.finish();
+    }
+
+    finish() {
+        this.stroke = null;
+        if (this.app.history.commit()) this.onChange();
+        else this.render();
+    }
+
+    /** Drop a half made stroke and put the letter back. */
+    cancel() {
+        if (!this.stroke) return;
+        this.stroke = null;
+        const before = this.app.history.open;
+        this.app.history.open = null;
+        if (before && this.character) {
+            this.character.grid = before.grid;
+            this.character.leftBearing = before.left;
+            this.character.rightBearing = before.right;
+        }
         this.render();
     }
 
-    /**
-     * Toggle baseline visibility
-     */
-    toggleBaseline() {
-        this.showBaseline = !this.showBaseline;
+    /** Joined up with a line, or a fast drag leaves gaps. */
+    draw(a, b) {
+        const on = !this.stroke.erase;
+        this.character.drawLine(a.x, a.y, b.x, b.y, on);
+        if (this.mirrorMode) {
+            const flip = x => this.gridSize - 1 - x;
+            this.character.drawLine(flip(a.x), a.y, flip(b.x), b.y, on);
+        }
         this.render();
     }
 
-    /**
-     * Toggle vertical mirror mode
-     */
-    toggleMirrorMode() {
-        this.mirrorMode = !this.mirrorMode;
-        this.render();
-        return this.mirrorMode;
+    moved(dx, dy) {
+        return this.character.grid.map((row, y) => row.map((_, x) => this.character.getPixel(x - dx, y - dy)));
     }
 
-    /**
-     * Set mirror mode
-     * @param {boolean} enabled - Enable mirror mode
-     */
-    setMirrorMode(enabled) {
-        this.mirrorMode = enabled;
-        this.render();
+    // ---- drawing ----
+
+    /** Where this letter starts and ends on the grid, spacing included. */
+    edges() {
+        const settings = this.app.settings;
+        const space = FontGenerator.spacing(this.character, settings, settings.mono ? FontGenerator.widest(this.app.characterMap) : 0);
+        return space && { left: -space.shift, right: space.advance - space.shift };
     }
 
-    /**
-     * Apply move offset to the character
-     * @param {number} offsetX - Horizontal offset
-     * @param {number} offsetY - Vertical offset
-     */
-    applyMove(offsetX, offsetY) {
-        // Create a new grid with moved pixels
-        const newGrid = Array(this.gridSize).fill(null).map(() => Array(this.gridSize).fill(false));
+    fit() {
+        const box = this.canvas.parentElement;
+        const cells = this.gridSize + this.margin * 2;
+        const room = Math.min((box.clientWidth - 8) / cells, (box.clientHeight - 8) / this.gridSize);
+        this.square = Math.max(4, Math.floor(room > 0 ? room : 20)) * this.zoomLevel;
+        const w = Math.round(cells * this.square), h = Math.round(this.gridSize * this.square);
+        const dpr = window.devicePixelRatio || 1;
+        if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
+            this.canvas.width = Math.round(w * dpr);
+            this.canvas.height = Math.round(h * dpr);
+            this.canvas.style.width = w + 'px';
+            this.canvas.style.height = h + 'px';
+        }
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w, h };
+    }
 
-        // Copy pixels to new positions
-        for (let y = 0; y < this.gridSize; y++) {
-            for (let x = 0; x < this.gridSize; x++) {
-                if (this.character.grid[y][x]) {
-                    const newX = x + offsetX;
-                    const newY = y + offsetY;
+    render() {
+        if (!this.character) return;
+        const { w, h } = this.fit();
+        const ctx = this.ctx, s = this.square, n = this.gridSize, left = this.margin * s;
+        const { style, baseline } = this.app.settings;
+        const line = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
 
-                    // Only copy if new position is within bounds
-                    if (newX >= 0 && newX < this.gridSize && newY >= 0 && newY < this.gridSize) {
-                        newGrid[newY][newX] = true;
-                    }
-                }
+        ctx.fillStyle = '#16161e';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#0c0c12';
+        ctx.fillRect(left, 0, n * s, h);
+
+        // While a letter is being moved it is drawn where it will land.
+        const st = this.stroke;
+        const shown = this.character.clone();
+        if (st && st.tool === 'move') shown.grid = this.moved(st.last.x - st.from.x, st.last.y - st.from.y);
+        if (st && st.tool === 'line') {
+            shown.drawLine(st.from.x, st.from.y, st.last.x, st.last.y, true);
+            if (this.mirrorMode) shown.drawLine(n - 1 - st.from.x, st.from.y, n - 1 - st.last.x, st.last.y, true);
+        }
+
+        // Plain squares are the finished letter. Any other shape is drawn over dimmed squares.
+        const plain = style.shape === 'squares' && !style.bold && !style.slant && !style.hollow;
+        ctx.fillStyle = plain ? '#e8eaf0' : '#34405a';
+        shown.grid.forEach((row, y) => row.forEach((on, x) => {
+            if (on) ctx.fillRect(left + x * s, y * s, s, s);
+        }));
+
+        if (this.showGrid) {
+            ctx.strokeStyle = plain ? '#2d2d44' : '#262638';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= n; i++) {
+                line(left + i * s, 0, left + i * s, h);
+                line(left, i * s, left + n * s, i * s);
             }
         }
 
-        // Apply the new grid
-        this.character.grid = newGrid;
-    }
+        if (!plain) {
+            ctx.fillStyle = 'rgba(147, 197, 253, 0.92)';
+            ctx.beginPath();
+            FontGenerator.addPath(ctx, FontGenerator.outline(shown, this.app.settings), left, 0, s);
+            ctx.fill();
+        }
 
-    /**
-     * Zoom in
-     */
-    zoomIn() {
-        this.zoomLevel = Math.min(this.zoomLevel + 0.2, 3.0);
-        this.updateCanvasSize();
-        this.render();
-    }
+        if (this.showNeighbors) this.renderNeighbors(left, h, w);
 
-    /**
-     * Zoom out
-     */
-    zoomOut() {
-        this.zoomLevel = Math.max(this.zoomLevel - 0.2, 0.5);
-        this.updateCanvasSize();
-        this.render();
-    }
-
-    /**
-     * Render the grid and character
-     */
-    render() {
-        const ctx = this.ctx;
-        const ps = this.pixelSize * this.zoomLevel; // Pixel size with zoom
-
-        // Clear canvas
-        ctx.fillStyle = '#111118';
-        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-
-        // Draw baseline
         if (this.showBaseline) {
             ctx.strokeStyle = '#3b82f6';
             ctx.lineWidth = 2;
             ctx.setLineDash([5, 5]);
-            ctx.beginPath();
-            ctx.moveTo(0, this.baselineY * ps);
-            ctx.lineTo(this.canvas.width, this.baselineY * ps);
-            ctx.stroke();
+            line(0, baseline * s, w, baseline * s);
             ctx.setLineDash([]);
         }
-
-        // Draw mirror line
         if (this.mirrorMode) {
-            const centerX = (this.gridSize / 2) * ps;
-            ctx.strokeStyle = '#10b981'; // Green color for mirror line
+            ctx.strokeStyle = '#10b981';
             ctx.lineWidth = 2;
             ctx.setLineDash([5, 5]);
-            ctx.beginPath();
-            ctx.moveTo(centerX, 0);
-            ctx.lineTo(centerX, this.canvas.height);
-            ctx.stroke();
+            line(left + n * s / 2, 0, left + n * s / 2, h);
             ctx.setLineDash([]);
         }
-
-        // Draw pixels
-        for (let y = 0; y < this.gridSize; y++) {
-            for (let x = 0; x < this.gridSize; x++) {
-                if (this.character.getPixel(x, y)) {
-                    ctx.fillStyle = '#e0e0e0';
-                    ctx.fillRect(x * ps, y * ps, ps, ps);
-                }
-            }
-        }
-
-        // Draw temporary line preview
-        if (this.tempLine && this.lineStart) {
-            ctx.fillStyle = 'rgba(124, 58, 237, 0.5)';
-            const tempChar = this.character.clone();
-            tempChar.drawLine(this.lineStart.x, this.lineStart.y, this.tempLine.x, this.tempLine.y, true);
-            for (let y = 0; y < this.gridSize; y++) {
-                for (let x = 0; x < this.gridSize; x++) {
-                    if (tempChar.getPixel(x, y) && !this.character.getPixel(x, y)) {
-                        ctx.fillRect(x * ps, y * ps, ps, ps);
-                    }
-                }
-            }
-        }
-
-        // Draw move preview
-        if (this.currentTool === 'move' && this.moveStart && (this.moveOffset.x !== 0 || this.moveOffset.y !== 0)) {
-            // Draw preview of moved pixels with semi-transparent color
-            ctx.fillStyle = 'rgba(124, 58, 237, 0.6)';
-            for (let y = 0; y < this.gridSize; y++) {
-                for (let x = 0; x < this.gridSize; x++) {
-                    if (this.character.getPixel(x, y)) {
-                        const newX = x + this.moveOffset.x;
-                        const newY = y + this.moveOffset.y;
-
-                        // Draw preview pixel at new position if within bounds
-                        if (newX >= 0 && newX < this.gridSize && newY >= 0 && newY < this.gridSize) {
-                            ctx.fillRect(newX * ps, newY * ps, ps, ps);
-                        }
-                    }
-                }
-            }
-
-            // Draw original pixels with reduced opacity to show they're moving
-            ctx.fillStyle = 'rgba(224, 224, 224, 0.3)';
-            for (let y = 0; y < this.gridSize; y++) {
-                for (let x = 0; x < this.gridSize; x++) {
-                    if (this.character.getPixel(x, y)) {
-                        ctx.fillRect(x * ps, y * ps, ps, ps);
-                    }
-                }
-            }
-        }
-
-        // Draw grid lines
-        if (this.showGrid) {
-            ctx.strokeStyle = '#2d2d44';
-            ctx.lineWidth = 1;
-
-            for (let i = 0; i <= this.gridSize; i++) {
-                // Vertical lines
-                ctx.beginPath();
-                ctx.moveTo(i * ps, 0);
-                ctx.lineTo(i * ps, this.canvas.height);
-                ctx.stroke();
-
-                // Horizontal lines
-                ctx.beginPath();
-                ctx.moveTo(0, i * ps);
-                ctx.lineTo(this.canvas.width, i * ps);
-                ctx.stroke();
-            }
-        }
-
-        // Draw border
-        ctx.strokeStyle = '#3b82f6';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(0, 0, this.canvas.width, this.canvas.height);
+        if (this.currentTool === 'spacing') this.renderEdges(left, h);
     }
 
-    /**
-     * Callback when character is modified
-     * Override this in the main application
-     */
-    onChange() {
-        // To be overridden
-    }
-
-    /**
-     * Update grid size
-     * @param {number} size - New grid size
-     */
-    updateGridSize(size) {
-        this.gridSize = size;
-        this.baselineY = Math.floor(this.gridSize * 0.75);
-
-        // Create new character with new size
-        const newChar = new Character(this.character.char, size);
-
-        // Copy existing pixels (centered)
-        const oldSize = this.character.gridSize;
-        const offset = Math.floor((size - oldSize) / 2);
-
-        if (size > oldSize) {
-            // Growing - copy to center
-            for (let y = 0; y < oldSize; y++) {
-                for (let x = 0; x < oldSize; x++) {
-                    if (this.character.getPixel(x, y)) {
-                        newChar.setPixel(x + offset, y + offset, true);
-                    }
-                }
-            }
-        } else {
-            // Shrinking - crop from center
-            for (let y = 0; y < size; y++) {
-                for (let x = 0; x < size; x++) {
-                    if (this.character.getPixel(x - offset, y - offset)) {
-                        newChar.setPixel(x, y, true);
-                    }
-                }
-            }
+    renderNeighbors(left, h, w) {
+        const { characterMap, settings } = this.app;
+        const edges = this.edges();
+        if (!edges) return;
+        const ctx = this.ctx, s = this.square;
+        const widest = settings.mono ? FontGenerator.widest(characterMap) : 0;
+        const [before, after] = this.app.previewPanel.neighbors(this.app.currentChar);
+        const draw = (char, x) => {
+            const c = characterMap.get(char.charCodeAt(0));
+            ctx.beginPath();
+            FontGenerator.addPath(ctx, FontGenerator.outline(c, settings), left + x * s, 0, s);
+            ctx.fill();
+        };
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, left, h);
+        ctx.rect(left + this.gridSize * s, 0, w, h);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+        if (before) {
+            const space = FontGenerator.spacing(characterMap.get(before.charCodeAt(0)), settings, widest);
+            draw(before, edges.left - FontGenerator.pairGap(settings, before, this.app.currentChar) - space.advance + space.shift);
         }
-
-        this.character = newChar;
-        this.updateCanvasSize();
-        this.render();
-        this.onChange();
-    }
-
-    /**
-     * Save current state to undo stack
-     */
-    saveState() {
-        // Deep copy the current grid state
-        const state = this.character.grid.map(row => [...row]);
-
-        // Add to undo stack
-        this.undoStack.push(state);
-
-        // Limit stack size
-        if (this.undoStack.length > this.maxUndoSteps) {
-            this.undoStack.shift(); // Remove oldest state
+        if (after) {
+            const space = FontGenerator.spacing(characterMap.get(after.charCodeAt(0)), settings, widest);
+            draw(after, edges.right + FontGenerator.pairGap(settings, this.app.currentChar, after) + space.shift);
         }
-
-        // Clear redo stack when new action is performed
-        this.redoStack = [];
-
-        this.updateUndoRedoButtons();
+        ctx.restore();
     }
 
-    /**
-     * Undo last action
-     */
-    undo() {
-        if (this.undoStack.length === 0) return;
-
-        // Save current state to redo stack
-        const currentState = this.character.grid.map(row => [...row]);
-        this.redoStack.push(currentState);
-
-        // Restore previous state
-        const previousState = this.undoStack.pop();
-        this.character.grid = previousState.map(row => [...row]);
-
-        this.render();
-        this.onChange();
-        this.updateUndoRedoButtons();
-    }
-
-    /**
-     * Redo last undone action
-     */
-    redo() {
-        if (this.redoStack.length === 0) return;
-
-        // Save current state to undo stack
-        const currentState = this.character.grid.map(row => [...row]);
-        this.undoStack.push(currentState);
-
-        // Restore next state
-        const nextState = this.redoStack.pop();
-        this.character.grid = nextState.map(row => [...row]);
-
-        this.render();
-        this.onChange();
-        this.updateUndoRedoButtons();
-    }
-
-    /**
-     * Update undo/redo button states
-     */
-    updateUndoRedoButtons() {
-        const undoBtn = document.getElementById('btn-undo');
-        const redoBtn = document.getElementById('btn-redo');
-
-        if (undoBtn) {
-            undoBtn.disabled = this.undoStack.length === 0;
-        }
-
-        if (redoBtn) {
-            redoBtn.disabled = this.redoStack.length === 0;
-        }
+    renderEdges(left, h) {
+        const edges = this.edges();
+        if (!edges) return;
+        const ctx = this.ctx, s = this.square;
+        [edges.left, edges.right].forEach(x => {
+            const at = left + x * s;
+            ctx.strokeStyle = ctx.fillStyle = '#f59e0b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(at, 0);
+            ctx.lineTo(at, h);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(at, h - 14, 8, 0, Math.PI * 2);
+            ctx.fill();
+        });
     }
 }

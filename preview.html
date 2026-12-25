@@ -12,12 +12,12 @@ canvas { display: block; margin: auto; }
 </head>
 <body>
 <canvas id="canvas"></canvas>
+<script src="js/Character.js?v=4"></script>
+<script src="js/FontGenerator.js?v=4"></script>
+<script src="js/FontProject.js?v=4"></script>
 <script>
 (function() {
     'use strict';
-
-    // Signal ready
-    window.parent.postMessage({ type: 'PREVIEW_READY' }, '*');
 
     window.addEventListener('message', function(e) {
         var msg = e.data || {};
@@ -27,113 +27,57 @@ canvas { display: block; margin: auto; }
         }
     });
 
+    // Signal ready
+    window.parent.postMessage({ type: 'PREVIEW_READY' }, '*');
+
     function renderSpecimen(data) {
         if (typeof data === 'string') {
             try { data = JSON.parse(data); } catch (e) { return; }
         }
         if (!data || !data.characters) return;
 
+        var font = new FontProject().deserializeProject(data);
+        var map = font.characterMap, settings = font.settings;
+        var drawn = function(c) { return c === ' ' || map.has(c.charCodeAt(0)); };
+
+        // Only letters that are drawn: a gap where one is missing says nothing useful here.
+        var lines = [
+            { text: settings.word || 'AaBbCcDd', size: 64 },
+            { text: 'The quick brown fox jumps', size: 36 },
+            { text: 'over the lazy dog', size: 36 },
+            { text: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', size: 28 },
+            { text: 'abcdefghijklmnopqrstuvwxyz', size: 28 },
+            { text: '0123456789 !@#$%&()', size: 28 }
+        ].map(function(line) {
+            return { text: Array.from(line.text).filter(drawn).join('').trim(), size: line.size };
+        }).filter(function(line) { return line.text; });
+        if (!lines.length) {
+            lines = [{ text: Array.from(map.keys()).sort(function(a, b) { return a - b; })
+                .map(function(c) { return String.fromCharCode(c); }).join(''), size: 64 }];
+        }
+
+        var pad = 16, height = pad, width = 300;
+        lines.forEach(function(line) {
+            line.width = FontGenerator.layout(line.text, map, settings).width * line.size / settings.gridSize;
+            line.y = height + line.size * settings.baseline / settings.gridSize;
+            height += line.size * 1.15;
+            width = Math.max(width, line.width + pad * 2);
+        });
+        height += pad;
+
         var canvas = document.getElementById('canvas');
         var ctx = canvas.getContext('2d');
-        var gridSize = data.gridSize || 16;
-        var chars = data.characters;
-
-        // Build lookup: charCode → grid
-        var charMap = {};
-        Object.keys(chars).forEach(function(code) {
-            charMap[parseInt(code)] = chars[code].grid;
-        });
-
-        function hasChars(text) {
-            for (var i = 0; i < text.length; i++) {
-                if (charMap[text.charCodeAt(i)]) return true;
-            }
-            return false;
-        }
-
-        var sampleLines = [
-            { text: 'AaBbCcDd', scale: 3 },
-            { text: 'The quick brown fox jumps', scale: 2 },
-            { text: 'over the lazy dog', scale: 2 },
-            { text: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', scale: 1.5 },
-            { text: 'abcdefghijklmnopqrstuvwxyz', scale: 1.5 },
-            { text: '0123456789 !@#$%&()', scale: 1.5 }
-        ].filter(function(line) { return hasChars(line.text); });
-
-        if (sampleLines.length === 0) {
-            var allChars = Object.keys(chars).sort(function(a, b) { return a - b; })
-                .map(function(c) { return String.fromCharCode(parseInt(c)); }).join('');
-            sampleLines = [{ text: allChars, scale: 3 }];
-        }
-
-        var lineGap = 8;
-        var sidePad = 16;
-        var topPad = 12;
-        var maxLineW = 0;
-        var totalH = topPad;
-
-        sampleLines.forEach(function(line) {
-            var pxSize = line.scale;
-            var charW = gridSize * pxSize;
-            var gap = Math.round(pxSize * 2);
-            var lineW = 0;
-            for (var i = 0; i < line.text.length; i++) {
-                var code = line.text.charCodeAt(i);
-                if (code === 32) { lineW += Math.round(charW * 0.5); continue; }
-                if (charMap[code]) lineW += charW + gap;
-            }
-            if (lineW > gap) lineW -= gap;
-            if (lineW > maxLineW) maxLineW = lineW;
-            line._h = gridSize * pxSize;
-            line._lineW = lineW;
-            totalH += line._h + lineGap;
-        });
-        totalH += topPad - lineGap;
-
-        var cW = Math.max(maxLineW + sidePad * 2, 300);
-        var cH = totalH;
-
         var dpr = window.devicePixelRatio || 1;
-        canvas.width = cW * dpr;
-        canvas.height = cH * dpr;
-        canvas.style.width = cW + 'px';
-        canvas.style.height = cH + 'px';
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
         ctx.scale(dpr, dpr);
-
-        // Background
         ctx.fillStyle = '#111118';
-        ctx.fillRect(0, 0, cW, cH);
-
-        // Render specimen
-        var y = topPad;
-        sampleLines.forEach(function(line) {
-            var pxSize = line.scale;
-            var charW = gridSize * pxSize;
-            var gap = Math.round(pxSize * 2);
-            var x = Math.round((cW - line._lineW) / 2);
-
-            for (var i = 0; i < line.text.length; i++) {
-                var code = line.text.charCodeAt(i);
-                if (code === 32) { x += Math.round(charW * 0.5); continue; }
-                var grid = charMap[code];
-                if (!grid) continue;
-
-                ctx.fillStyle = '#93c5fd';
-                for (var py = 0; py < gridSize; py++) {
-                    for (var px = 0; px < gridSize; px++) {
-                        if (grid[py] && grid[py][px]) {
-                            ctx.fillRect(
-                                Math.round(x + px * pxSize),
-                                Math.round(y + py * pxSize),
-                                Math.ceil(pxSize),
-                                Math.ceil(pxSize)
-                            );
-                        }
-                    }
-                }
-                x += charW + gap;
-            }
-            y += line._h + lineGap;
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#93c5fd';
+        lines.forEach(function(line) {
+            FontGenerator.drawText(ctx, line.text, map, settings, (width - line.width) / 2, line.y, line.size);
         });
     }
 })();

@@ -200,6 +200,40 @@ class Character {
     }
 
     /**
+     * The same letter on another grid. Whole multiples scale, so an 8 grid letter fills a 16
+     * grid. Otherwise the squares keep their size and stand on the new baseline, unless they
+     * no longer fit (fits is false): then each new square takes the majority of what it covers.
+     */
+    resized(size, oldBaseline, newBaseline, fits) {
+        const old = this.gridSize;
+        const copy = new Character(this.char, size);
+        copy.leftBearing = this.leftBearing;
+        copy.rightBearing = this.rightBearing;
+        const shiftX = Math.floor((size - old) / 2);
+        const shiftY = newBaseline - oldBaseline;
+        const scale = old / size;
+
+        for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+                if (size > old && size % old === 0) {
+                    copy.grid[y][x] = this.getPixel(Math.floor(x * scale), Math.floor(y * scale));
+                } else if (fits) {
+                    copy.grid[y][x] = this.getPixel(x - shiftX, y - shiftY);
+                } else {
+                    let ink = 0;
+                    for (let v = 0; v < 4; v++) {
+                        for (let u = 0; u < 4; u++) {
+                            if (this.getPixel(Math.floor((x + (u + 0.5) / 4) * scale), Math.floor((y + (v + 0.5) / 4) * scale))) ink++;
+                        }
+                    }
+                    copy.grid[y][x] = ink >= 8;
+                }
+            }
+        }
+        return copy;
+    }
+
+    /**
      * Create a copy of this character
      * @returns {Character} New character instance with copied data
      */
@@ -235,7 +269,7 @@ class Character {
      */
     static fromJSON(data) {
         const char = new Character(data.char, data.gridSize);
-        char.grid = data.grid;
+        char.grid = data.grid.map(row => row.map(Boolean));
         char.advanceWidth = data.advanceWidth || data.gridSize;
         char.leftBearing = data.leftBearing || 0;
         char.rightBearing = data.rightBearing || 0;

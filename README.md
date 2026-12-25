@@ -1,27 +1,26 @@
 # FontMaker
 
-A pixel font editor that lets you design custom bitmap fonts character by character and export them as TTF files.
+Draw letters on a grid of squares and export them as a real TrueType font.
 
 **Try it in your browser, no account needed:** [mytekdev.com/tools/fontmaker](https://mytekdev.com/tools/fontmaker). The page has a live demo and explains what students learn from it.
 
-## Features
+## What it does
 
-- **Pixel Grid Editor** — Draw characters on customizable grids (5x5 to 32x32) with pencil, eraser, fill, line, and move tools
-- **Full ASCII Support** — Design uppercase, lowercase, numbers, and symbols (95 printable ASCII characters)
-- **Live Preview** — See your font rendered in real time as you design each character
-- **TTF Export** — Export your pixel font as a TrueType font file, ready to install and use anywhere
-- **Smart Tools** — Mirror mode for symmetric characters, flip, shift, and center alignment
-- **Undo/Redo** — Full history for each character
-- **Templates** — Start from pre-designed font templates and customize from there
-- **Baseline Guide** — Visual baseline indicator helps you align characters for professional-looking text
-- **Keyboard Shortcuts** — Fast workflow with shortcuts for tools, navigation, and common actions
+- Grids from 5 by 5 to 32 by 32, all 94 printable keys, undo across the whole font
+- Four shapes (squares, rounded, smooth, dots) with bold, slanted and hollow, all from the same squares
+- Eight starter fonts, or just the letters of one word
+- Suggests how to start a letter from one already drawn: an h from an n, a d from a b
+- Spacing you can drag, kerning pairs, and a same-width option
+- Reads handwriting from a printed sheet with the camera. The picture stays on the computer
+- Posters, name tags and game titles as pictures
 
-## How It Works
+## How it is put together
 
-1. Select a character from the character panel (A-Z, a-z, 0-9, symbols)
-2. Draw pixels on the grid using the drawing tools
-3. Preview your text in the live preview panel
-4. Export as a TTF font file when you're ready
+Plain scripts, no build step. Open `index.html` from any web server.
+
+`js/FontGenerator.js` turns squares into outlines and writes the TrueType file. The preview, the editor and the
+poster draw those same outlines, so the file matches the screen. `js/SheetReader.js` holds the handwriting sheet
+and the code that reads it back.
 
 ## Keyboard Shortcuts
 
@@ -32,8 +31,9 @@ A pixel font editor that lets you design custom bitmap fonts character by charac
 | F | Fill tool |
 | L | Line tool |
 | M | Move tool |
+| S | Spacing tool |
 | Ctrl+Z | Undo |
-| Ctrl+Y | Redo |
+| Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Ctrl+C | Copy character |
 | Ctrl+V | Paste character |
 | +/- | Zoom in/out |
@@ -41,4 +41,4 @@ A pixel font editor that lets you design custom bitmap fonts character by charac
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0 — see the [LICENSE](LICENSE) file for details.
+This project is licensed under the GNU General Public License v3.0. See the [LICENSE](LICENSE) file for details.
