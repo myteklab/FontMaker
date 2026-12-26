@@ -242,7 +242,9 @@ class GridEditor {
             ctx.strokeStyle = '#3b82f6';
             ctx.lineWidth = 2;
             ctx.setLineDash([5, 5]);
-            line(0, baseline * s, w, baseline * s);
+            // On a grid with no room below it, half the line would fall off the canvas.
+            const y = Math.min(baseline * s, h - 1);
+            line(0, y, w, y);
             ctx.setLineDash([]);
         }
         if (this.mirrorMode) {
