@@ -28,6 +28,20 @@ class FontProject {
         };
     }
 
+    /** Old projects never saved a baseline. It is the line most of their capitals stand on. */
+    guessBaseline(characterMap, gridSize) {
+        const ends = {};
+        let capitals = 0;
+        characterMap.forEach((character, code) => {
+            if (code < 65 || code > 90 || !character.isDesigned()) return;
+            const last = character.grid.reduce((at, row, y) => row.some(Boolean) ? y + 1 : at, 0);
+            ends[last] = (ends[last] || 0) + 1;
+            capitals++;
+        });
+        const line = Object.keys(ends).find(row => ends[row] > capitals / 2);
+        return capitals > 1 && line ? Number(line) : Math.floor(gridSize * 0.75);
+    }
+
     /** Projects saved before 1.1 have none of the style or spacing fields. */
     deserializeProject(projectData) {
         const characterMap = new Map();
@@ -41,7 +55,7 @@ class FontProject {
             fontName: projectData.fontName || 'Untitled Font',
             gridSize: gridSize,
             charHeight: gridSize,
-            baseline: projectData.baseline || Math.floor(gridSize * 0.75),
+            baseline: projectData.baseline || this.guessBaseline(characterMap, gridSize),
             style: Object.assign({ shape: 'squares', bold: false, slant: false, hollow: false }, projectData.style),
             letterGap: typeof gap === 'number' ? gap : null,
             mono: !!projectData.mono,
