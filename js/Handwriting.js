@@ -17,6 +17,7 @@ class Handwriting {
         this.video = document.getElementById('sheet-video');
         this.status = document.getElementById('sheet-status');
         this.stream = null;
+        this.opening = false;
         this.last = null;
         this.letters = null;
 
@@ -48,12 +49,15 @@ class Handwriting {
     // ---- camera ----
 
     async start() {
+        // A second press while the browser is asking would ask again.
+        if (this.opening) return;
         const rules = document.permissionsPolicy || document.featurePolicy;
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return this.say('This browser cannot open a camera here.');
         if (window.self !== window.top && rules && rules.allowsFeature && !rules.allowsFeature('camera')) {
             return this.say('The page around this app does not let it use the camera. Open the app in its own tab.');
         }
         this.say('Opening the camera...');
+        this.opening = true;
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 } } });
             // Closed while the browser was still asking.
@@ -64,6 +68,8 @@ class Handwriting {
             await this.video.play();
         } catch (error) {
             return this.stop(CAMERA_TROUBLE[error.name] || 'The camera did not open.');
+        } finally {
+            this.opening = false;
         }
         this.modal.classList.add('filming');
         document.getElementById('btn-open-camera').textContent = 'Close the camera';

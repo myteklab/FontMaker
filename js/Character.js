@@ -200,35 +200,48 @@ class Character {
     }
 
     /**
-     * The same letter on another grid. Whole multiples scale, so an 8 grid letter fills a 16
-     * grid. Otherwise the squares keep their size and stand on the new baseline, unless they
-     * no longer fit (fits is false): then each new square takes the majority of what it covers.
+     * The same letter on another grid, scaled about the baseline so it still stands on it.
+     * Sideways it may slide up to half a square, to wherever its strokes land most cleanly.
      */
-    resized(size, oldBaseline, newBaseline, fits) {
-        const old = this.gridSize;
+    resized(size, oldBaseline, newBaseline, scale) {
         const copy = new Character(this.char, size);
-        copy.leftBearing = this.leftBearing;
-        copy.rightBearing = this.rightBearing;
-        const shiftX = Math.floor((size - old) / 2);
-        const shiftY = newBaseline - oldBaseline;
-        const scale = old / size;
+        copy.leftBearing = Math.round(this.leftBearing * scale);
+        copy.rightBearing = Math.round(this.rightBearing * scale);
+        if (!this.isDesigned()) return copy;
 
-        for (let y = 0; y < size; y++) {
-            for (let x = 0; x < size; x++) {
-                if (size > old && size % old === 0) {
-                    copy.grid[y][x] = this.getPixel(Math.floor(x * scale), Math.floor(y * scale));
-                } else if (fits) {
-                    copy.grid[y][x] = this.getPixel(x - shiftX, y - shiftY);
-                } else {
-                    let ink = 0;
-                    for (let v = 0; v < 4; v++) {
-                        for (let u = 0; u < 4; u++) {
-                            if (this.getPixel(Math.floor((x + (u + 0.5) / 4) * scale), Math.floor((y + (v + 0.5) / 4) * scale))) ink++;
-                        }
-                    }
-                    copy.grid[y][x] = ink >= 8;
+        const fine = 4;
+        const cover = slide => copy.grid.map((row, y) => row.map((_, x) => {
+            let ink = 0;
+            for (let v = 0; v < fine; v++) {
+                for (let u = 0; u < fine; u++) {
+                    const sx = this.gridSize / 2 + (x + (u + 0.5) / fine - size / 2 - slide) / scale;
+                    const sy = oldBaseline + (y + (v + 0.5) / fine - newBaseline) / scale;
+                    if (this.getPixel(Math.floor(sx), Math.floor(sy))) ink++;
                 }
             }
+            return ink / (fine * fine);
+        }));
+
+        // Slide back in if the ink would leave the grid.
+        let minX = this.gridSize, maxX = 0;
+        this.grid.forEach(row => row.forEach((on, x) => {
+            if (on) { minX = Math.min(minX, x); maxX = Math.max(maxX, x + 1); }
+        }));
+        const left = size / 2 + (minX - this.gridSize / 2) * scale, right = size / 2 + (maxX - this.gridSize / 2) * scale;
+        const push = left < 0 ? -left : right > size ? size - right : 0;
+
+        let best = null, bestBlur = Infinity;
+        [0, -0.25, 0.25, -0.5, 0.5].forEach(slide => {
+            const over = Math.max(0, -(left + push + slide), right + push + slide - size);
+            const cells = cover(push + slide);
+            const blur = cells.reduce((t, row) => t + row.reduce((n, c) => n + c * (1 - c), 0), 0) + over * 100;
+            if (blur < bestBlur - 1e-6) { best = cells; bestBlur = blur; }
+        });
+
+        // Thin strokes can cover less than half of every square they cross. Never lose a letter.
+        for (const least of [0.5, 0.35, 0.2, 0.05]) {
+            copy.grid = best.map(row => row.map(c => c >= least));
+            if (copy.isDesigned()) break;
         }
         return copy;
     }

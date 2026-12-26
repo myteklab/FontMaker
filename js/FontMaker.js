@@ -59,7 +59,7 @@ class FontMaker {
         this.characterMap.forEach((character, code) => {
             if (character.gridSize !== this.settings.gridSize) {
                 this.characterMap.set(code, character.resized(this.settings.gridSize,
-                    Math.floor(character.gridSize * 0.75), this.settings.baseline, false));
+                    Math.floor(character.gridSize * 0.75), this.settings.baseline, this.settings.gridSize / character.gridSize));
             }
         });
         this.fillBlanks();
@@ -122,7 +122,7 @@ class FontMaker {
         const size = this.settings.gridSize;
         const from = this.clipboard.character;
         const source = from.gridSize === size ? from
-            : from.resized(size, this.clipboard.baseline, this.settings.baseline, false);
+            : from.resized(size, this.clipboard.baseline, this.settings.baseline, size / from.gridSize);
         this.editLetter(c => {
             c.grid = source.grid.map(row => row.slice());
             c.leftBearing = source.leftBearing;
@@ -170,31 +170,34 @@ class FontMaker {
         const oldBaseline = this.settings.baseline;
         const drawn = Array.from(this.characterMap.values()).filter(c => c.isDesigned());
 
-        // Letters smaller than the new grid move over whole. Only when one will not fit are
-        // they all redrawn smaller, so the font keeps one stroke width.
-        const baseline = size > old && size % old === 0 ? oldBaseline * (size / old)
-            : Math.max(1, Math.round(oldBaseline * size / old));
-        const shiftX = Math.floor((size - old) / 2), shiftY = baseline - oldBaseline;
-        const fits = drawn.every(c => {
+        const whole = size > old && size % old === 0;
+        const baseline = whole ? oldBaseline * (size / old) : Math.max(1, Math.round(oldBaseline * size / old));
+
+        // One scale for the whole font, from its ink and not its grid: letters moved from 16 to
+        // 24 fill part of the grid, and shrinking by grid would shrink them twice.
+        let above = 0, below = 0, wide = 0;
+        drawn.forEach(c => {
             const ink = FontGenerator.inkBounds(c);
-            return ink.minX + shiftX >= 0 && ink.maxX + shiftX < size && ink.minY + shiftY >= 0 && ink.maxY + shiftY < size;
+            above = Math.max(above, oldBaseline - ink.minY);
+            below = Math.max(below, ink.maxY + 1 - oldBaseline);
+            wide = Math.max(wide, ink.maxX - ink.minX + 1);
         });
+        const room = Math.min(1, above ? baseline / above : 1, below ? (size - baseline) / below : 1, wide ? size / wide : 1);
+        const scale = whole ? size / old : Math.max(room, Math.min(1, size / old));
 
         this.editFont(() => {
-            this.characterMap = new Map(Array.from(this.characterMap, ([code, c]) => [code, c.resized(size, oldBaseline, baseline, fits)]));
+            this.characterMap = new Map(Array.from(this.characterMap, ([code, c]) => [code, c.resized(size, oldBaseline, baseline, scale)]));
             this.settings.gridSize = size;
             this.settings.baseline = baseline;
-            const spacingScale = size > old && size % old === 0 ? size / old : fits ? 1 : size / old;
-            this.characterMap.forEach(c => {
-                c.leftBearing = Math.round(c.leftBearing * spacingScale);
-                c.rightBearing = Math.round(c.rightBearing * spacingScale);
+            if (this.settings.letterGap !== null) this.settings.letterGap = Math.round(this.settings.letterGap * scale);
+            Object.keys(this.settings.pairs).forEach(p => {
+                this.settings.pairs[p] = Math.round(this.settings.pairs[p] * scale);
+                if (!this.settings.pairs[p]) delete this.settings.pairs[p];
             });
-            if (this.settings.letterGap !== null) this.settings.letterGap = Math.round(this.settings.letterGap * spacingScale);
-            Object.keys(this.settings.pairs).forEach(p => { this.settings.pairs[p] = Math.round(this.settings.pairs[p] * spacingScale); });
             this.gridEditor.setCharacter(this.character);
         });
         if (drawn.length) {
-            const lost = size < old && !fits;
+            const lost = scale < 1;
             this.uiManager.showToast(lost
                 ? 'Letters redrawn on ' + size + ' by ' + size + ', with less detail. Undo brings them back.'
                 : 'Letters moved to ' + size + ' by ' + size, lost ? 'warning' : 'success');

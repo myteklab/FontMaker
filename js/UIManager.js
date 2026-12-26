@@ -226,7 +226,7 @@ class UIManager {
             button.addEventListener('click', () => this.app.selectCharacter(char));
             grid.append(button);
         });
-        this.showCurrent();
+        this.markCurrent();
         this.drawCharacters();
     }
 
@@ -236,7 +236,7 @@ class UIManager {
         if (next) this.app.selectCharacter(next);
     }
 
-    /** Select a letter whatever tab it is on. */
+    /** A letter was picked: open the tab that holds it, if it is not on this one. */
     showCurrent() {
         const char = this.app.currentChar;
         this.$('current-char-display').textContent = char;
@@ -249,7 +249,12 @@ class UIManager {
                 return;
             }
         }
-        document.querySelectorAll('.char-btn').forEach(b => b.classList.toggle('active', b.dataset.char === char));
+        this.markCurrent();
+    }
+
+    /** Leaves the tab alone, so looking through a-z does not need a small letter open. */
+    markCurrent() {
+        document.querySelectorAll('.char-btn').forEach(b => b.classList.toggle('active', b.dataset.char === this.app.currentChar));
         this.showSpacing();
         this.showHelper();
     }
