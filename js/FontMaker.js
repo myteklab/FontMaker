@@ -299,6 +299,8 @@ class FontHistory {
         // Ctrl+Z in the middle of a stroke would pull the letter out from under it.
         if (!from.length || this.open) return;
         const app = this.app;
+        // It may be offering the very undo that was just pressed.
+        app.uiManager.hideToast();
         const step = from.pop();
         if (step.map) {
             to.push(this.font());

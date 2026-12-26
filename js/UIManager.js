@@ -430,7 +430,11 @@ class UIManager {
         toast.textContent = message;
         toast.className = 'toast show ' + type;
         clearTimeout(this.toastTimer);
-        this.toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
+        this.toastTimer = setTimeout(() => this.hideToast(), 3500);
+    }
+
+    hideToast() {
+        this.$('toast').classList.remove('show');
     }
 }
 
