@@ -445,6 +445,8 @@ class StartDialog {
         this.modal = document.getElementById('modal-start');
         this.list = document.getElementById('starter-list');
         document.getElementById('btn-start-blank').addEventListener('click', () => this.begin(null));
+        // Off until a real sheet of paper has been read. The page around the app can turn it on.
+        document.getElementById('btn-start-handwriting').hidden = !window.fontMakerHandwriting;
         document.getElementById('btn-start-handwriting').addEventListener('click', () => {
             this.close();
             app.handwriting.open();

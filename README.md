@@ -11,7 +11,8 @@ Draw letters on a grid of squares and export them as a real TrueType font.
 - Eight starter fonts, or just the letters of one word
 - Suggests how to start a letter from one already drawn: an h from an n, a d from a b
 - Spacing you can drag, kerning pairs, and a same-width option
-- Reads handwriting from a printed sheet with the camera. The picture stays on the computer
+- Reads handwriting from a printed sheet with the camera. The picture stays on the computer.
+  Off until it has been tried on real paper: set `window.fontMakerHandwriting = true` before the app starts
 - Posters, name tags and game titles as pictures
 
 ## How it is put together
